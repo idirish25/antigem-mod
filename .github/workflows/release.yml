@@ -66,7 +66,7 @@ jobs:
       - name: Build release APK
         run: |
           chmod +x gradlew scripts/build_all_apks.sh
-          ./scripts/build_all_apks.sh --release --app-id ai.antimod --app-name "AntiGem Mod"
+          ./scripts/build_all_apks.sh --release --app-id ai.antimod --app-name "AntiGem Pro"
 
       - name: Remove Keystore
         if: always()

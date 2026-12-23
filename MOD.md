@@ -1,4 +1,4 @@
-# AntiGem Mod
+# AntiGem Pro
 
 A fork of [AntiGem](https://github.com/antigem/antigem) 3.0.0-beta.4, built from the source archive of that release.
 
@@ -17,7 +17,7 @@ A fork of [AntiGem](https://github.com/antigem/antigem) 3.0.0-beta.4, built from
 `.github/workflows/release.yml` builds the arm64 release APK on GitHub Actions and publishes it as a GitHub Release.
 A push that changes `version.json` starts it (or run it by hand from the Actions tab).
 
-- The APK is built as **AntiGem Mod** with the package id `ai.antimod`, so it installs next to the official
+- The APK is built as **AntiGem Pro** with the package id `ai.antimod`, so it installs next to the official
   AntiGem instead of replacing it. Its chats, settings and login are separate.
 - The release APK is signed with the key in the repository secret `RELEASE_KEYSTORE_BASE64`. Keep that secret: an
   update can only install over the app if it is signed with the same key. A local copy of the keystore is kept
