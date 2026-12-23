@@ -26,5 +26,5 @@ A push that changes `version.json` starts it (or run it by hand from the Actions
 
 ## Versioning
 
-`version.json` holds the version. `3.0.0-beta.5` (code 176) is the first release of the mod. Bump the beta
-`version_code` and `version_name` for every new release, or the updater will not see it.
+`version.json` holds the version. `3.0.0-beta.6` (code 177) is the current release (named AntiGem Pro). Bump the
+beta `version_code` and `version_name` for every new release, or the updater will not see it.
