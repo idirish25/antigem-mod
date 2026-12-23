@@ -1460,6 +1460,25 @@ class OpenCodeChatBackend(
      */
     fun setVariant(variant: String?) {
         val modelId = _selectedModelId.value
+        // A model that always thinks has no "none" level: ask the bridge to add one, then use it.
+        if (variant == "none" && _modelVariants.value[modelId]?.contains("none") != true) {
+            backendScope.launch {
+                val provider = providerOf(modelId)
+                val model = modelId.substringAfter('/')
+                val result = client.setThinkingOff(provider, model, true)
+                if (result.isFailure) {
+                    _toasts.tryEmit(result.exceptionOrNull()?.message ?: L.opencode.chatUi.valueAlwaysThinksItCantBe(modelId))
+                    return@launch
+                }
+                refreshModels(delayMs = 500L)
+                applyVariant(modelId, "none")
+            }
+            return
+        }
+        applyVariant(modelId, variant)
+    }
+
+    private fun applyVariant(modelId: String, variant: String?) {
         _variant.value = variant
         if (rememberChoices) prefs.setVariant(modelId, variant)
         val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.OPENCODE } ?: return

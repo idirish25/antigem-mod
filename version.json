@@ -45,12 +45,13 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 175,
-    "version_name": "3.0.0-beta.4",
+    "version_code": 176,
+    "version_name": "3.0.0-beta.5",
     "changelog": [
-      "Added a customizable bottom navigation bar. Pin and reorder your favorite pages in Settings → Chat & navigation → Bottom navigation",
-      "Fixed a database version mismatch that could prevent Teams from opening after an update. Your existing chats and team data are preserved",
-      "Network Interceptor now checks its engine at startup and automatically repairs it if a terminal package update replaced it"
+      "Thinking can now be turned off for every model. When a model always thinks and lists no off level, turning the switch off first adds a no-thinking level for it",
+      "The Thinking switch is now shown for every model that can think, instead of a message saying it cannot be turned off",
+      "Built from AntiGem 3.0.0-beta.4 source as AntiGem Mod (installs next to AntiGem)",
+      "Updates are checked against this fork's GitHub releases"
     ]
   },
   "alpha": {

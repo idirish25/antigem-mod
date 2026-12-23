@@ -139,7 +139,6 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
     val models by backend.allModels.collectAsState()
     val variantsByModel by backend.modelVariants.collectAsState()
     val variant by backend.variant.collectAsState()
-    val androidContext = androidx.compose.ui.platform.LocalContext.current
     // thinking levels of the chat's model: "none" (where the model has it) is the Thinking switch, the rest are Effort
     val model = models.firstOrNull { it.id == selectedModel }
     val variants = variantsByModel[selectedModel].orEmpty()
@@ -178,18 +177,10 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
                 label = { ai.antigem.ui.claude.effortLabel(it) }, select = { backend.setVariant(it) }
             )
         }
-        if (canTurnOff || thinkingOff) {
+        // Always a switch: when the model lists no "none" level, turning it off adds one first (OpenCodeChatBackend).
+        if (variants.isNotEmpty() || model?.supportsThinking == true) {
             Toggle(L.common.thinking, Icons.Outlined.Lightbulb, !thinkingOff) { enabled ->
                 backend.setVariant(if (!enabled) "none" else if (binary) levels.single() else null)
-            }
-        } else if (variants.isNotEmpty() || model?.supportsThinking == true) {
-            // This model always reasons. Keep the existing explanation available.
-            Action(L.common.thinking, Icons.Outlined.Lightbulb, L.common.on, OpenCodeAccent) {
-                android.widget.Toast.makeText(
-                    androidContext,
-                    L.opencode.chatUi.valueAlwaysThinksItCantBe(model?.displayName ?: L.opencode.chatUi.thisModel),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
             }
         }
         Action(L.common.browser, Icons.Outlined.Language) { browserDialog = true }

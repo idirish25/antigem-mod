@@ -451,6 +451,21 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
         if (!r.success) error(r.error ?: "Could not remove the provider")
     }
 
+    /**
+     * Adds (or removes) a "no thinking" level for [model] of [provider] when OpenCode lists none, so the Thinking
+     * switch can always be turned off. The bridge rewrites its OpenCode config and reloads the server.
+     */
+    suspend fun setThinkingOff(provider: String, model: String, enabled: Boolean): Result<Unit> = runCatching {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("provider", kotlinx.serialization.json.JsonPrimitive(provider))
+            put("model", kotlinx.serialization.json.JsonPrimitive(model))
+            put("enabled", kotlinx.serialization.json.JsonPrimitive(enabled))
+        }
+        val r = OpenCodeJson.decodeFromString<SimpleResponse>(execute(Request.Builder().url(url("/thinking"))
+            .post(OpenCodeJson.encodeToString(JsonElement.serializer(), body).toRequestBody(jsonType)).build()))
+        if (!r.success) error(r.error ?: "Could not change the thinking setting")
+    }
+
     /** Saves a file on the server (the bridge's `/api/upload`: `<project>/.gemini/attachments`); its path there. */
     suspend fun upload(fileName: String, base64: String, projectPath: String): Result<String> = runCatching {
         val body = kotlinx.serialization.json.buildJsonObject {

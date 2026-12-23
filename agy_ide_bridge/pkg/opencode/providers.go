@@ -277,6 +277,8 @@ func (m *Manager) writeConfig() error {
 		}
 		providers[p.ID] = entry
 	}
+	// Thinking levels the app added for models whose provider lists no "off" variant (thinking.go)
+	applyThinking(providers, m.loadThinking())
 	// OpenCode's built-in LM Studio plugin polls http://127.0.0.1:1234/api/v1/models every 30 s, which is the
 	// bridge's own port (logged as a 401 each time). An empty baseURL gives it no endpoint, so it never probes.
 	// Declaring it also makes OpenCode list LM Studio's catalog models, which cannot work here, so it is disabled too
