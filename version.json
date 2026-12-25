@@ -45,13 +45,12 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 177,
-    "version_name": "3.0.0-beta.6",
+    "version_code": 178,
+    "version_name": "3.0.0-beta.7",
     "changelog": [
-      "Renamed the app to AntiGem Pro",
-      "Installs as a separate app (package ai.antimod) beside the official AntiGem, even when AntiGem is already on the phone",
-      "Thinking can now be turned off for every model. When a model always thinks and lists no off level, turning the switch off first adds a no-thinking level for it",
-      "Updates are checked against this fork's GitHub releases"
+      "Renamed the app to AI Gem",
+      "Fixed OpenCode installation and local Linux setup on 32-bit Android phones with a 64-bit kernel, including the Redmi 9A: the Termux bootstrap now uses the 32-bit ARM build while OpenCode and the bridge use the 64-bit kernel",
+      "Keeps the always-working Thinking switch and updates from this fork's GitHub releases"
     ]
   },
   "alpha": {

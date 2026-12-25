@@ -725,8 +725,27 @@ object LocalEnvironmentManager {
         return header + "\n" + body + "\n"
     }
 
-    /** A 32-bit-only phone (no 64-bit ABI): the local Linux environment cannot run on it. */
-    fun isUnsupported32BitDevice(): Boolean = Build.SUPPORTED_64_BIT_ABIS.isNullOrEmpty()
+    /**
+     * True only when the Linux/OpenCode stack cannot run: a 32-bit ARM kernel (no AArch64 execution at all).
+     * A 32-bit Android userland on a 64-bit ARM kernel (A64 phones like the Redmi 9A) can still run the app's
+     * static arm64 bridge and its bundled glibc, while the Termux bootstrap uses the 32-bit ARM build.
+     */
+    fun isUnsupported32BitDevice(): Boolean =
+        Build.SUPPORTED_64_BIT_ABIS.isNullOrEmpty() && !hasAarch64Kernel()
+
+    private fun hasAarch64Kernel(): Boolean {
+        val cpu = try { File("/proc/cpuinfo").readText() } catch (_: Exception) { "" }
+        if (cpu.isNotEmpty()) {
+            if (Regex("""(?m)^CPU architecture\s*:\s*(8|9)\b""").containsMatchIn(cpu)) return true
+            if (cpu.contains("aarch64", ignoreCase = true)) return true
+        }
+        return try {
+            val machine = android.system.Os.uname().machine ?: ""
+            machine.equals("aarch64", ignoreCase = true) || machine.startsWith("armv8", ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /** The bundled glibc's loader, for the CPU this APK was built for (Gradle `-Pabi`, see app/build.gradle.kts). */
     val GLIBC_LOADER: String =
@@ -739,9 +758,14 @@ object LocalEnvironmentManager {
      */
     val GLIBC_SIGSYS_SHIM: String? = if (ai.antigem.BuildConfig.TARGET_ABI == "x86_64") "libantigem_sigsys.so" else null
 
-    // Match the bundled bridge and glibc even on devices advertising several ABIs.
-    fun getBootstrapArch(): String =
-        if (ai.antigem.BuildConfig.TARGET_ABI == "x86_64") "x86_64" else "aarch64"
+    // The Termux bootstrap matches the Android userspace: a 32-bit Android (even on an A64 kernel) needs the
+    // 32-bit ARM bootstrap (/system/bin/linker exists, linker64 does not). The bundled bridge and glibc keep the
+    // APK's target ABI.
+    fun getBootstrapArch(): String = when {
+        ai.antigem.BuildConfig.TARGET_ABI == "x86_64" -> "x86_64"
+        Build.SUPPORTED_64_BIT_ABIS.isNullOrEmpty() -> "arm"
+        else -> "aarch64"
+    }
 
     fun getDeviceHardwareInfo(): DeviceHardwareInfo {
         val arch = getBootstrapArch()
