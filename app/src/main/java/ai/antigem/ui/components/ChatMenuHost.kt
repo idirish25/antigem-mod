@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -22,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
@@ -410,10 +408,18 @@ private fun BoxScope.AnchoredMenu(
     } else height
     val surfaceConfig = LocalUiSurfaceConfig.current
     val reducedMotion = LocalReducedMotion.current
-    val motion = entry.kind != ChatMenuKind.Commands && surfaceConfig.menuMotion && surfaceConfig.motionSupported && !reducedMotion &&
+    // The preference controls only the full anchor transform. A layer fade and
+    // small uniform scale work on solid surfaces and without runtime shaders.
+    val fullTransform = surfaceConfig.menuMotion && surfaceConfig.motionSupported
+    val motion = entry.kind != ChatMenuKind.Commands && !reducedMotion &&
+        (fullTransform || surfaceConfig.basicMenuMotion) &&
         (rememberCoroutineScope().coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f) > 0f
-    val paint = if (scene == null) Modifier.shadow(8.dp, shape).clip(shape).background(AppColors.card.copy(alpha = 1f))
-        else Modifier.uiGlassPanel(scene, shape, popup = true).clip(shape)
+    val expandFromAnchor = motion && fullTransform
+    val paint = if (scene == null) {
+        Modifier.solidDropdown(shape, AppColors.card.copy(alpha = 1f))
+    } else {
+        Modifier.uiGlassPanel(scene, shape, popup = true).clip(shape)
+    }
     AnimatedVisibility(
         visible = entry.shown,
         enter = EnterTransition.None,
@@ -421,14 +427,21 @@ private fun BoxScope.AnchoredMenu(
         modifier = Modifier.align(Alignment.TopStart)
     ) {
         val progress = transition.animateFloat(
-            transitionSpec = { tween(if (!motion) 0 else if (targetState == EnterExitState.Visible) 280 else 200) },
+            transitionSpec = {
+                val opening = targetState == EnterExitState.Visible
+                tween(when {
+                    !motion -> 0
+                    expandFromAnchor -> if (opening) 280 else 200
+                    else -> if (opening) 150 else 100
+                })
+            },
             label = "Menu expansion"
         ) { if (it == EnterExitState.Visible) 1f else 0f }
         DisposableEffect(entry, progress) {
             if (!entry.kind.besideAnchor) entry.anchor.expansion = progress
             onDispose { if (entry.anchor.expansion === progress) entry.anchor.expansion = null }
         }
-        if (motion && !entry.valueRow && !entry.kind.besideAnchor) {
+        if (expandFromAnchor && !entry.valueRow && !entry.kind.besideAnchor) {
             // The source glyph stays sharp during the handoff. Its duplicate has no actions or semantics.
             val density = LocalDensity.current
             Box(Modifier.offset {
@@ -458,11 +471,17 @@ private fun BoxScope.AnchoredMenu(
                         transformOrigin = pivot
                         val t = if (motion) progress.value else if (entry.shown) 1f else 0f
                         val remaining = 1f - t
-                        scaleX = t + remaining * (origin.width / child.width.coerceAtLeast(1)).coerceIn(.18f, 1f)
-                        scaleY = t + remaining * (origin.height / child.height.coerceAtLeast(1)).coerceIn(.12f, 1f)
-                        translationX = remaining * (origin.center.x - panel.left - pivot.pivotFractionX * child.width)
-                        translationY = remaining * (origin.center.y - panel.top - pivot.pivotFractionY * child.height)
-                        alpha = (t * 2f).coerceAtMost(1f)
+                        if (expandFromAnchor) {
+                            scaleX = t + remaining * (origin.width / child.width.coerceAtLeast(1)).coerceIn(.18f, 1f)
+                            scaleY = t + remaining * (origin.height / child.height.coerceAtLeast(1)).coerceIn(.12f, 1f)
+                            translationX = remaining * (origin.center.x - panel.left - pivot.pivotFractionX * child.width)
+                            translationY = remaining * (origin.center.y - panel.top - pivot.pivotFractionY * child.height)
+                            alpha = (t * 2f).coerceAtMost(1f)
+                        } else {
+                            scaleX = 1f - .04f * remaining
+                            scaleY = scaleX
+                            alpha = t
+                        }
                     }
                 }
             }

@@ -24,6 +24,8 @@ internal class SettingsIndexEntry(
     /** Where it is, e.g. "Agents › Chat alerts"; the page itself is not in it for [Kind.PAGE]. */
     val path: String,
     val generatedRow: Int? = null,
+    /** Static metadata only. The value itself is read when this result is visible. */
+    val quickSwitch: Boolean = false,
 ) {
     enum class Kind { PAGE, SETTING, ITEM }
 }
@@ -119,7 +121,7 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
             "HOME_SCREEN" -> listOf("HOME_WIDGETS", "HOME_LOOK", "HOME_CHATS", "HOME_MENU", "HOME_SCRIPTS", "HOME_TERMINAL", "HOME_SECURITY")
             "STEM_RENDERING" -> listOf("STEM_BUNDLE", "STEM_INSTRUCTIONS")
             "AGENTS" -> listOf("NOTIFICATIONS")
-            "TERMINAL" -> listOf("TERMINAL_CONNECTION", "TERMINAL_TEXT", "TERMINAL_SESSIONS", "TERMINAL_KEYBOARD", "TERMINAL_GESTURES", "CUSTOM_FONTS")
+            "TERMINAL" -> listOf("TERMINAL_CONNECTION", "TERMINAL_TEXT", "TERMINAL_STARTUP", "TERMINAL_SESSIONS", "TERMINAL_KEYBOARD", "TERMINAL_GESTURES", "CUSTOM_FONTS")
             "APPEARANCE" -> listOf("GLASS_MOTION", "CHAT_HEADER", "AGENT_PICKER", "CHAT_SIDEBAR", "CHAT_JUMP", "MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "THEMES", "TEXT_SIZE", "HOME_TERMINAL")
             "PETS" -> listOf("PET_ADD", "PET_BEHAVIOR", "PET_OUTSIDE", "PET_POWER")
             else -> return null

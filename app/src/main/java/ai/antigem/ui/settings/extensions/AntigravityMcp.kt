@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.data.remote.McpDeviceId
@@ -48,6 +49,7 @@ internal fun AntigravityMcp(
     errorMessage: String? = null,
     statusMessage: String? = null,
     onClearStatus: () -> Unit = {},
+    onLoad: () -> Unit,
     onRefreshAll: () -> Unit,
     onRefreshServer: (String) -> Unit,
     onToggleServer: (String, Boolean) -> Unit,
@@ -66,8 +68,12 @@ internal fun AntigravityMcp(
     var serverToDelete by remember { mutableStateOf<String?>(null) }
     val serverList = remember { BringIntoViewRequester() }
     val deviceId = currentMcpDeviceId()
-    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
-        if (mcpServers.isEmpty() && !isLoading && !isRefreshing) onRefreshAll()
+    val hub = ai.antigem.data.preferences.AuthPreferences.currentHubUrl
+    var requested by remember(hub, deviceId) { mutableStateOf(false) }
+    if (LocalSettingsReady.current) LaunchedEffect(hub, deviceId) {
+        // Looking at Settings should never reconnect servers or open an OAuth browser.
+        if (!requested && !isLoading && !isRefreshing) onLoad()
+        requested = true
     }
     AgentColumn {
         AgentCard {
@@ -124,7 +130,12 @@ internal fun AntigravityMcp(
                 McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.settings.extensions.rea),
                     L.settings.extensions.rea, L.settings.dialog.reverseEngineeringApkNative, Icons.Outlined.BugReport, null,
                     onClick = { showReaDialog = true },
-                    added = mcpServers.any { it.spec?.serverUrl.isNullOrBlank() && ai.antigem.data.rea.ReaManager.isReaCommand(it.spec?.command) })
+                    added = mcpServers.any { it.spec?.serverUrl.isNullOrBlank() && ai.antigem.data.rea.ReaManager.isReaCommand(it.spec?.command) }),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.codex.mcp.customServer)
+                    .searchTarget(SettingsSection.MCP, L.settings.environment.pick)
+                    .searchTarget(SettingsSection.MCP, L.settings.environment.bearer)
+                    .searchTarget(SettingsSection.MCP, L.settings.environment.headerName),
+                    L.codex.mcp.customServer, L.codex.mcp.anyRemoteHttpOrLocalCommand, Icons.Outlined.Add, null)
             ).filterNotNull()
             McpPresets(presets, mcpServers.size, serverList, L.settings.dialog.quickPresetsTemplates,
                 Modifier.searchableSetting(SettingsSection.MCP, L.settings.dialog.quickPresetsTemplates,
@@ -297,7 +308,7 @@ private fun AntigravityServer(
     Column(Modifier.searchTarget(SettingsSection.MCP, server.name, "mcp:${server.name}")) {
         ConfiguredServer(
             server.name, local, server.isEnabled, "$status · ${L.settings.dialog.discoveredTools(server.tools.size)}",
-            color, address, server.error, changing = false, enabled = !loading,
+            color, address, server.error, changing = false, enabled = !loading && !refreshing,
             toggle = { toggle(server.name, it) },
             transport = spec?.let { if (local) L.settings.dialog.stdio else L.settings.dialog.sse },
             extraDetails = {
@@ -314,10 +325,7 @@ private fun AntigravityServer(
                 }
             }
         ) {
-            IconButton({ refresh(server.name) }, enabled = !refreshing && !loading) {
-                if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Outlined.Refresh, L.common.refresh)
-            }
+            RefreshIconButton(testing, enabled = server.isEnabled && !refreshing && !loading) { refresh(server.name) }
             TextButton(edit, enabled = !loading) { Text(L.common.edit) }
             IconButton(remove, enabled = !loading) {
                 Icon(Icons.Outlined.Delete, L.common.remove, tint = scheme.error)

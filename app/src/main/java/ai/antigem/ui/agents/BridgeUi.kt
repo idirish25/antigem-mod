@@ -1,5 +1,6 @@
 package ai.antigem.ui.agents
 
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,13 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -37,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +47,7 @@ import ai.antigem.data.remote.BridgeInfo
 import ai.antigem.data.remote.RemoteServerManager
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.components.label
@@ -99,7 +96,7 @@ fun BridgeVersionDialog() {
 
 /**
  * Asks to update agy when the installed one is older than [BridgeInfo.AGY_MIN_VERSION]: shown in an Antigravity chat a
- * few seconds after the hub answers, once the first setup and the start-up notices are done ([StartupGate]). Update starts the update (as Check for updates does) and opens Account & CLI ([onOpenUpdate]), which shows it running; "No" is
+ * few seconds after the hub answers, once the first setup and the start-up notices are done ([StartupGate]). Update starts the update and opens Account & CLI ([onOpenUpdate]), which shows it running; "No" is
  * remembered for this minimum version; Back hides it until the app is opened again (a tap outside does nothing). Costs nothing until
  * then: the version is asked once, only when not known yet.
  */
@@ -140,7 +137,7 @@ fun AgyUpdateDialog(hubOnline: Boolean, onOpenUpdate: () -> Unit) {
         confirmButton = {
             Button(onClick = {
                 BridgeInfo.snoozeAgyUpdate()
-                // the update starts right away (Account & CLI's Check for updates); that page then shows it running
+                // the update starts right away; that page then shows it running
                 if (BridgeInfo.job.value?.running != true) BridgeInfo.updateAgy(context)
                 onOpenUpdate()
             }) { Text(L.common.update) }
@@ -182,12 +179,11 @@ fun AgyCliCard(modifier: Modifier = Modifier) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.agents.bridgeUi.antigravityCliAgy, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f).semantics { heading() })
-                if (checking) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = L.common.checking }, strokeWidth = 2.dp)
-                else IconButton(onClick = { BridgeInfo.refreshAgyCli() }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                RefreshIconButton(checking) { BridgeInfo.refreshAgyCli() }
             }
             val running = job?.running == true
             when {
-                error != null -> Text(error!!, fontSize = 12.sp, color = Color.Red, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                error != null -> Text(error!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 cli == null -> Text(L.common.checking, fontSize = 12.5.sp, color = subtle)
                 cli!!.installed -> {
                     Text(cli!!.version.ifBlank { L.agents.bridgeUi.installedVersionUnknown }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -195,7 +191,7 @@ fun AgyCliCard(modifier: Modifier = Modifier) {
                 }
                 else -> {
                     Text(
-                        "agy is not installed on ${if (remote) "the server" else "this device"}.",
+                        L.common.notInstalled + " · " + if (remote) L.agents.bridgeUi.theServer else L.agents.bridgeUi.thisDevice,
                         fontSize = 12.5.sp, color = Warn
                     )
                     if (cli!!.path.isNotBlank()) Text(cli!!.path, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = subtle)
@@ -203,24 +199,23 @@ fun AgyCliCard(modifier: Modifier = Modifier) {
             }
             if (cli?.installed == false && error == null) {
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsActions {
                     Button(onClick = { BridgeInfo.installAgy() }, enabled = !running) { Text(L.agents.bridgeUi.installAgy) }
                     if (running) {
-                        Spacer(Modifier.width(10.dp))
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 }
             }
             if (cli?.installed == true) {
-                val context = LocalContext.current
                 val updatedTo by BridgeInfo.agyUpdatedTo.collectAsState()
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { BridgeInfo.updateAgy(context) }, enabled = !running) {
-                        Text(if (running && job?.kind == "update") L.common.checking else L.common.checkForUpdates)
-                    }
+                SettingsActions {
+                    ai.antigem.ui.settings.CliUpdateCheck(
+                        ai.antigem.domain.model.AgentKind.AGY, running,
+                        Modifier.searchableSetting(SettingsSection.AGY_CLI, L.common.checkForUpdates),
+                        Modifier.searchableSetting(SettingsSection.AGY_CLI, L.common.update)
+                    )
                     if (running) {
-                        Spacer(Modifier.width(10.dp))
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 }
@@ -269,14 +264,13 @@ fun AgyAccountCard(
             when {
                 entry == null -> Text(L.common.checking, fontSize = 12.5.sp, color = subtle)
                 cli?.installed == false -> Text(L.agents.bridgeUi.installAgyAboveThenSignIn, fontSize = 12.5.sp, color = subtle)
-                entry.isReady -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                entry.isReady -> SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Column {
                         Text(auth.displayName.ifBlank { auth.email.ifBlank { L.common.signedIn } }, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                         listOf(auth.email.takeIf { it != auth.displayName }.orEmpty(), auth.userTier.ifBlank { auth.planName })
                             .filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }
                             ?.let { Text(it, fontSize = 12.sp, color = subtle) }
                     }
-                    Spacer(Modifier.width(8.dp))
                     // asks first: this button takes the place of Check the moment the sign-in lands, so a repeated tap hit it
                     var confirmSignOut by remember { mutableStateOf(false) }
                     OutlinedButton(onClick = { confirmSignOut = true }) { Text(L.common.signOut, color = MaterialTheme.colorScheme.error) }
@@ -285,19 +279,18 @@ fun AgyAccountCard(
                 entry.isSignedOut -> {
                     Text(L.agents.bridgeUi.signInWithGoogleToChat, fontSize = 12.5.sp, color = subtle)
                     Spacer(Modifier.height(8.dp))
-                    Button(onClick = { entry.action?.onClick?.invoke() }) { Text(L.agents.bridgeUi.signInWithGoogle) }
+                    Button(enabled = entry.action != null, onClick = { entry.action?.onClick?.invoke() }) { Text(L.agents.bridgeUi.signInWithGoogle) }
                 }
                 // signing in: Check (the browser sign-in finished) or Cancel
                 entry.pending && entry.action != null -> {
                     entry.detail?.let { Text(it, fontSize = 12.5.sp, color = subtle, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions {
                         // tapped: shows "Checking…" until the sign-in state changes (agy needs a few seconds after the browser)
                         var checking by remember(entry.label) { mutableStateOf(false) }
                         Button(enabled = !checking, onClick = { checking = true; entry.action.onClick() }) {
                             Text(if (checking) L.common.checking else entry.action.label)
                         }
-                        Spacer(Modifier.width(8.dp))
                         TextButton(onClick = onCancelSignIn) { Text(L.common.cancel) }
                     }
                 }

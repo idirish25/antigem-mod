@@ -1,5 +1,7 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsDialogText
+import ai.antigem.ui.settings.components.SettingsActions
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -68,6 +70,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -105,7 +110,14 @@ internal fun TroubleshootScreen(onNavigate: (SettingsSection) -> Unit) {
     var canceled by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf(false) }
     var lastRun by remember { mutableIntStateOf(-1) }
-    if (setupForeground() && !canceled && lastRun != runKey) LaunchedEffect(runKey) {
+    val foreground = setupForeground()
+    val unrestricted = ai.antigem.ui.components.rememberBatteryExemption()
+    LaunchedEffect(unrestricted) {
+        if (unrestricted && result?.findings?.any { it.action == Troubleshoot.Action.OPEN_BATTERY } == true) {
+            runKey++
+        }
+    }
+    if (foreground && !canceled && lastRun != runKey) LaunchedEffect(runKey) {
         running = true
         if (waiting) {
             step = T.waitingForServer
@@ -133,7 +145,7 @@ internal fun TroubleshootScreen(onNavigate: (SettingsSection) -> Unit) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(if (stop) T.stopProcessesTitle else T.restartTitle) },
-            text = { Text(if (stop) T.stopProcessesText(finding.pids.joinToString()) else T.restartText) },
+            text = { SettingsDialogText(if (stop) T.stopProcessesText(finding.pids.joinToString()) else T.restartText) },
             confirmButton = {
                 Button(onClick = {
                     pending = null
@@ -179,6 +191,9 @@ internal fun TroubleshootScreen(onNavigate: (SettingsSection) -> Unit) {
                         Troubleshoot.Action.RESTART_SERVER, Troubleshoot.Action.STOP_AGY_PROCESSES -> pending = f
                         Troubleshoot.Action.OPEN_SERVERS -> onNavigate(SettingsSection.SERVERS)
                         Troubleshoot.Action.OPEN_AGY_CLI -> onNavigate(SettingsSection.AGY_CLI)
+                        Troubleshoot.Action.OPEN_BATTERY -> {
+                            ai.antigem.data.power.BatteryAccess.open(context)
+                        }
                         Troubleshoot.Action.OPEN_AGENTS -> onNavigate(SettingsSection.AGENTS)
                         null -> Unit
                     }
@@ -213,6 +228,22 @@ private fun levelColor(level: Level?): Color = when (level) {
     Level.BAD -> AppColors.danger
     null -> Color.Gray
 }
+
+private fun levelLabel(level: Level?): String? = when (level) {
+    Level.OK -> L.common.ok
+    Level.WARN -> L.components.markdown.warning
+    Level.BAD -> L.settings.troubleshoot.error
+    else -> null
+}
+
+private fun Modifier.expandCheck(open: Boolean, onToggle: () -> Unit, level: Level? = null) =
+    fillMaxWidth().clickable(role = Role.Button,
+        onClickLabel = if (open) L.common.collapse else L.common.expand, onClick = onToggle)
+        .semantics {
+            val state = if (open) L.components.a11y.expanded else L.components.a11y.collapsed
+            stateDescription = listOfNotNull(levelLabel(level), state).joinToString(", ")
+        }
+        .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp)
 
 private fun levelIcon(level: Level): ImageVector = when (level) {
     Level.OK -> Icons.Outlined.CheckCircle
@@ -286,10 +317,10 @@ private fun HeaderCard(
                     if (sub.isNotBlank()) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions {
                 FilledTonalButton(
                     onClick = onRun, enabled = !running,
-                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.runAgain, keywords = "diagnose check problems test").weight(1f)
+                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.runAgain, keywords = "diagnose check problems test")
                 ) {
                     Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.runAgain, fontSize = 13.sp)
                 }
@@ -299,7 +330,7 @@ private fun HeaderCard(
                 Button(onClick = { result?.let(onShare) }, enabled = result != null && !running,
                     modifier = Modifier.searchableSetting(
                         SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.share, hint = L.settings.troubleshoot.privacyNote, keywords = "report send diagnostics"
-                    ).weight(1f),
+                    ),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                     Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.share, fontSize = 13.sp)
                 }
@@ -318,7 +349,7 @@ private fun FindingsCard(findings: List<Troubleshoot.Finding>, onAction: (Troubl
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             findings.forEachIndexed { i, f ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Icon(levelIcon(f.level), null, tint = levelColor(f.level), modifier = Modifier.size(20.dp).padding(top = 1.dp))
+                    Icon(levelIcon(f.level), levelLabel(f.level), tint = levelColor(f.level), modifier = Modifier.size(20.dp).padding(top = 1.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(f.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -348,6 +379,7 @@ private fun actionLabel(a: Troubleshoot.Action): String {
         Troubleshoot.Action.OPEN_SERVERS -> T.openWhereAgentsRun
         Troubleshoot.Action.OPEN_AGY_CLI -> T.openAgyCli
         Troubleshoot.Action.OPEN_AGENTS -> T.openAgents
+        Troubleshoot.Action.OPEN_BATTERY -> L.settings.power.unrestricted
     }
 }
 
@@ -357,7 +389,7 @@ private fun SectionCard(section: Troubleshoot.Section, open: Boolean, onToggle: 
     TsCard {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.expandCheck(open, onToggle, section.level),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(kindIcon(section.kind), null, tint = levelColor(section.level), modifier = Modifier.size(24.dp))
@@ -369,10 +401,12 @@ private fun SectionCard(section: Troubleshoot.Section, open: Boolean, onToggle: 
             AnimatedVisibility(open) {
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     section.rows.forEach { row ->
-                        Row(verticalAlignment = Alignment.Top) {
-                            Text(row.label, fontSize = 12.5.sp, color = onSurface.copy(alpha = 0.6f), modifier = Modifier.weight(0.42f))
-                            Spacer(Modifier.width(8.dp))
-                            Row(Modifier.weight(0.58f), verticalAlignment = Alignment.Top) {
+                        SettingsActions(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                            levelLabel(row.level)?.let { stateDescription = it }
+                        }, Arrangement.SpaceBetween) {
+                            Text(row.label, Modifier.padding(end = 8.dp), fontSize = 12.5.sp,
+                                color = onSurface.copy(alpha = .6f), lineHeight = 17.sp)
+                            Row(verticalAlignment = Alignment.Top) {
                                 row.level?.let {
                                     Box(Modifier.padding(top = 5.dp).size(7.dp).clip(CircleShape).background(levelColor(it)))
                                     Spacer(Modifier.width(5.dp))
@@ -422,7 +456,7 @@ private fun LogCard(log: Troubleshoot.Log, open: Boolean, onToggle: () -> Unit) 
     }
     TsCard {
         Column {
-            Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.expandCheck(open, onToggle), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.Article, null, tint = AppColors.accentIndigo, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

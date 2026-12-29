@@ -136,7 +136,7 @@ object JarvisEvents {
                 else -> "<task_reply>\n${inner(body)}\n</task_reply>\n"
             })
             "task_failed" -> append("<error>\n${inner(body.ifBlank { "unknown error" })}\n</error>\n")
-            "task_stalled" -> append("<error>No visible progress for ${JarvisPreferences.stallMinutes.value} minutes while still running.</error>\n")
+            "task_stalled" -> append("<error>No visible progress for ${JarvisPreferences.stallMinutes.value} minutes. The watcher is still active.</error>\n")
             "task_approval" -> append("<approval key=\"${attr(key)}\" risk=\"${attr(risk)}\">\nwants to ${inner(body)}\n</approval>\n")
             "task_question" -> append("<question>\n${inner(body)}\n</question>\n")
             "nudge" -> append("<nudge>\n${inner(body)}\n</nudge>\n")
@@ -251,6 +251,8 @@ object JarvisEvents {
     private fun ownsActive(owner: String) = JarvisTasks.ownedBy(owner).any { it.active }
 
     private suspend fun tick(owner: String) {
+        // No Codex thread to monitor until thread/start adopts the draft.
+        if (owner.startsWith("codex-new-")) return
         val now = System.currentTimeMillis()
         val voice = owner == JarvisManagers.VOICE
         if (!voice && !JarvisManagers.isTextManager(owner)) {

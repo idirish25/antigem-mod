@@ -9,7 +9,7 @@ object GuideWriter {
     private class Page(val title: String, val hint: String)
 
     fun write(
-        assets: File, version: String, alpha: Boolean, english: File, notes: File,
+        assets: File, version: String, alpha: Boolean, analytics: Boolean, english: File, notes: File,
         sources: Set<File>, rows: List<Row>
     ) {
         fun source(name: String) = sources.single { it.name == "$name.kt" }.readText()
@@ -68,6 +68,7 @@ object GuideWriter {
             return names.asReversed().joinToString(" → ")
         }
 
+        if (!analytics) main.remove("ANALYTICS")
         val entries = linkedMapOf<Pair<String, String?>, Pair<String, String>>()
         for ((id, section) in main) {
             val subpages = agents[id]
@@ -77,7 +78,7 @@ object GuideWriter {
                 entries[id to null] = path(id) to section.hint
             }
         }
-        val grouped = rows.filterNot { alpha && it.title in setOf(
+        val grouped = rows.filterNot { !analytics && it.section == "ANALYTICS" }.filterNot { alpha && it.title in setOf(
             "L.settings.updateSettings.getBetaUpdates2", "L.settings.developer.alwaysBeta"
         ) }.groupBy { it.section to it.page }
         for ((id, page) in grouped.keys) {
@@ -105,7 +106,9 @@ object GuideWriter {
         }
         val commands = source("CustomSlashCommands").substringAfter("val DEFAULTS =").substringBefore("val commands =")
         val app = buildString {
-            appendLine(notes.readText().trim())
+            val workflows = notes.readText().trim().split("\n## ")
+            appendLine(workflows.filterNot { !analytics && it.startsWith("Optional usage statistics\n") }
+                .joinToString("\n## "))
             appendLine()
             appendLine("## Default slash commands")
             appendLine("Users can edit or delete these presets. Some require an MCP server for the active agent.")

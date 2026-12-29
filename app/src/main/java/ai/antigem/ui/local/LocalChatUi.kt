@@ -1,8 +1,11 @@
 package ai.antigem.ui.local
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.domain.model.RequestUsage
+import ai.antigem.ui.components.UsageActions
+import ai.antigem.ui.components.rememberUsageControls
 import ai.antigem.ui.components.ContextDropdown
-import ai.antigem.ui.components.ContextMeter
+import ai.antigem.ui.components.ContextReading
 import ai.antigem.ui.models.ModelPickerPanel
 import ai.antigem.ui.models.ModelResults
 import androidx.compose.foundation.lazy.items
@@ -25,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Compress
-import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Download
@@ -77,6 +79,9 @@ import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.agents.AgentEditGuard
 import ai.antigem.ui.settings.components.SettingsSlider
+import ai.antigem.ui.settings.components.SettingsActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import ai.antigem.ui.settings.search.searchableSetting
 
 /** 8192 → "8K", 32000 → "32K", 2140 → "2.1K", 512 → "512". */
@@ -113,6 +118,9 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     val model = status?.models?.firstOrNull { it.id == selected && it.installed }
     val ctx = model?.context ?: 0
     var contextOpen by remember(ai.antigem.ui.components.LocalChatKey.current) { mutableStateOf(false) }
+    val measured = messages.lastOrNull()?.takeIf { it.modelId == selected }?.tokenUsage?.totalTokens
+    val usage = RequestUsage(used = used.toLong(), window = ctx.toLong(), model = selected, estimated = measured != used)
+    val controls = rememberUsageControls(usage, messages.isNotEmpty()) { contextOpen = true }
     var settingsSheet by remember { mutableStateOf(false) }
     var confirmCompact by remember { mutableStateOf(false) }
 
@@ -128,13 +136,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
                 backend.prefs.update { it.copy(thinking = enabled) }
             }
         }
-        if (ctx > 0) {
-            Action(
-                L.local.chatUi.context, Icons.Outlined.DataUsage,
-                "${short(used)} / ${short(ctx)} · ${(fraction * 100).toInt()}%",
-                levelColor(fraction, settings.compactAtPercent / 100f)
-            ) { contextOpen = true }
-        }
+        UsageActions(controls)
         if (messages.size > 1) {
             Action(L.local.chatUi.compact, Icons.Outlined.Compress, enabled = !streaming) { confirmCompact = true }
         }
@@ -142,10 +144,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     }
 
     ContextDropdown(contextOpen, { contextOpen = false }) {
-        ContextMeter(
-            L.local.chatUi.thisChatHoldsAboutValueOf("%,d".format(used), "%,d".format(ctx), (fraction * 100).toInt()),
-            fraction.toDouble()
-        )
+        ContextReading(usage, messages.isNotEmpty())
         Note(
             if (settings.autoCompact) L.local.chatUi.whenItReachesCompactatpercentOlder(settings.compactAtPercent)
             else L.local.chatUi.autoCompactIsOffWhenThe
@@ -237,8 +236,8 @@ private fun SamplingRow(
     if (ai.antigem.ui.settings.components.inSettingsPage()) {
         SettingsSlider(title, value ?: range.start, range, steps,
             format = { if (value == null) L.common.default else format(it) },
-            onChange = { onChange(it) }, onReset = if (value == null) null else ({ onChange(null) }),
-            adjustment = (range.endInclusive - range.start) / (steps + 1))
+            onChange = { onChange(it) }, onReset = { onChange(null) },
+            adjustment = (range.endInclusive - range.start) / (steps + 1), resetEnabled = value != null)
         Note(detail)
         return
     }
@@ -263,7 +262,7 @@ private fun SamplingRow(
 @Composable
 private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     if (ai.antigem.ui.settings.components.inSettingsPage()) {
-        ai.antigem.ui.settings.components.SettingsSwitch(title, checked, onChange, hint = detail)
+        ai.antigem.ui.settings.components.SettingsSwitch(title, checked, onChange, hint = detail, horizontalPadding = 0.dp)
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -304,9 +303,10 @@ fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, 
                 SectionTitle(L.local.chatUi.systemPrompt, L.local.chatUi.whatTheModelReadsBeforeEvery)
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it },
-                    modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 8, textStyle = MaterialTheme.typography.bodySmall
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = L.local.chatUi.systemPrompt },
+                    minLines = 2, maxLines = 8, textStyle = MaterialTheme.typography.bodySmall
                 )
-                Row {
+                SettingsActions {
                     TextButton(modifier = Modifier.searchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.save), enabled = draft.trim() != s.systemPrompt, onClick = { set { it.copy(systemPrompt = draft.trim()) } }) { Text(L.local.chatUi.save) }
                     TextButton(modifier = Modifier.searchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.resetToDefault), enabled = s.systemPrompt != LocalChatSettings.DEFAULT_SYSTEM_PROMPT, onClick = {
                         set { it.copy(systemPrompt = LocalChatSettings.DEFAULT_SYSTEM_PROMPT) }
@@ -439,6 +439,7 @@ fun LocalModelPicker(backend: LocalChatBackend, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val status by backend.status.collectAsState()
     val engine by LocalLlmEngine.state.collectAsState()
+    val refreshing by backend.isRefreshingModels.collectAsState()
     LaunchedEffect(Unit) { backend.refreshModels() }
     val search = rememberTextFieldState()
     val term = search.text.toString().trim()
@@ -446,6 +447,7 @@ fun LocalModelPicker(backend: LocalChatBackend, onDismiss: () -> Unit) {
     ModelPickerPanel(
         agent = AgentKind.LOCAL, search = search,
         detail = L.models.quotaGroupUi.countModels(models.size),
+        refreshing = refreshing,
         onRefresh = { backend.refreshModels() }
     ) {
         ModelResults(shown.indexOfFirst { it.id == selected }, term, "", null) {

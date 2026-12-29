@@ -710,7 +710,7 @@ private fun PlainField(
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) Text(placeholder, style = textStyle.copy(color = onSurface.copy(alpha = 0.35f), textDecoration = null))
-                inner()
+                ai.antigem.ui.components.FieldViewport(inner)
             }
         }
     )
@@ -759,7 +759,7 @@ private fun PlainField(
         decorationBox = { inner ->
             Box {
                 if (value.text.isEmpty()) Text(placeholder, style = textStyle.copy(color = onSurface.copy(alpha = 0.35f), textDecoration = null))
-                inner()
+                ai.antigem.ui.components.FieldViewport(inner)
             }
         }
     )

@@ -13,6 +13,9 @@ import ai.antigem.domain.model.Conversation
 import ai.antigem.domain.model.McpServerState
 import ai.antigem.domain.model.QuotaSummaryResponse
 import ai.antigem.domain.model.ToolCall
+import exa.language_server_pb.AgentStateUpdate
+import exa.language_server_pb.Slice
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.json.Json
@@ -127,7 +130,8 @@ class AgyHubClient {
 
     data class SummariesUpdate(
         val updated: List<Conversation>,
-        val removedIds: Set<String>
+        val removedIds: Set<String>,
+        val summaries: Map<String, exa.language_server_pb.CascadeTrajectorySummary> = emptyMap()
     )
 
     /** [cloud]: the Antigravity cloud chats (Remote Agents) instead of the hub's own. */
@@ -238,6 +242,24 @@ class AgyHubClient {
     ): Flow<exa.language_server_pb.StreamAgentStateUpdatesResponse> =
         chatService.streamAgentStateUpdates(cascadeId, hubUrl, stepsPage, disableRehydration, executorPage, subscriberId)
 
+    /** Read one consistent snapshot of indexed steps and run status without changing
+     * the open chat's subscription. Older hubs may reject the metadata bounds. */
+    suspend fun readAgentSnapshot(id: String, page: Slice, disableRehydration: Boolean): AgentStateUpdate? {
+        suspend fun read(executors: Slice?) = streamAgentStateUpdates(
+            id, stepsPage = page, disableRehydration = disableRehydration, executorPage = executors
+        ).firstOrNull { response ->
+            val frame = response.update
+            frame != null && (frame.conversation_id.isBlank() || frame.conversation_id == id) &&
+                frame.main_trajectory_update?.steps_update != null
+        }?.update
+        return try {
+            read(Slice(0, 1))
+        } catch (e: AgyRpcError.ServerError) {
+            if (e.status != com.squareup.wire.GrpcStatus.INVALID_ARGUMENT) throw e
+            read(null)
+        }
+    }
+
     suspend fun updateAgentStatePage(request: exa.language_server_pb.AgentStatePageUpdateRequest) =
         chatService.updateAgentStatePage(request)
 
@@ -305,7 +327,10 @@ class AgyHubClient {
         val nonWorkspaceFileAccessPolicy: String = "AGENT_SETTING_POLICY_ASK",
         val artifactReviewMode: String = "ARTIFACT_REVIEW_MODE_ALWAYS",
         val enableTerminalSandbox: Boolean = false,
-        val globalPermissionGrants: GlobalPermissionGrants = GlobalPermissionGrants()
+        val globalPermissionGrants: GlobalPermissionGrants = GlobalPermissionGrants(),
+        val activeProfile: String = "",
+        val secureMode: Boolean = false,
+        val nativePermissionPreset: String = "AGENT_PERMISSION_PRESET_UNSPECIFIED"
     )
 
     data class ProjectItem(
@@ -354,9 +379,12 @@ class AgyHubClient {
         artifactReviewMode: String? = null,
         enableTerminalSandbox: Boolean? = null,
         globalPermissionGrants: GlobalPermissionGrants? = null,
-        hubUrl: String = AuthPreferences.currentHubUrl
+        hubUrl: String = AuthPreferences.currentHubUrl,
+        expected: GlobalUserSettings? = null,
+        beforeWrite: suspend () -> Unit = {}
     ): Result<Unit> =
-        projectService.writeGlobalUserSettings(autoExecutionPolicy, nonWorkspaceFileAccessPolicy, artifactReviewMode, enableTerminalSandbox, globalPermissionGrants, hubUrl)
+        projectService.writeGlobalUserSettings(autoExecutionPolicy, nonWorkspaceFileAccessPolicy, artifactReviewMode,
+            enableTerminalSandbox, globalPermissionGrants, hubUrl, expected, beforeWrite)
 
     suspend fun fetchAllProjects(
         hubUrl: String = AuthPreferences.currentHubUrl
@@ -372,9 +400,11 @@ class AgyHubClient {
         artifactReviewMode: String? = null,
         sandboxMode: Boolean? = null,
         inheritGlobal: Boolean = false,
-        hubUrl: String = AuthPreferences.currentHubUrl
+        hubUrl: String = AuthPreferences.currentHubUrl,
+        beforeWrite: suspend () -> Unit = {}
     ): Result<Unit> =
-        projectService.updateProjectSettings(projectId, projectName, folderUris, autoExecutionPolicy, fileAccessPolicy, artifactReviewMode, sandboxMode, inheritGlobal, hubUrl)
+        projectService.updateProjectSettings(projectId, projectName, folderUris, autoExecutionPolicy, fileAccessPolicy,
+            artifactReviewMode, sandboxMode, inheritGlobal, hubUrl, beforeWrite)
 
     suspend fun setUserSettings(
         autoExecutionPolicy: String,

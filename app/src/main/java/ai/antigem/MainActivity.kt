@@ -45,6 +45,8 @@ import ai.antigem.data.service.BackgroundRecovery
 import ai.antigem.ui.ide.IdeScreen
 import ai.antigem.ui.components.pageSnapshotSource
 import ai.antigem.ui.components.LocalBottomBar
+import ai.antigem.ui.components.LocalChatPinActions
+import ai.antigem.ui.components.rememberChatPinActions
 import ai.antigem.ui.components.EmbeddedNavigation
 import ai.antigem.ui.components.LocalEmbeddedNavigation
 import ai.antigem.ui.components.LocalBottomSpace
@@ -163,7 +165,7 @@ class MainActivity : ComponentActivity() {
         // the pet over other apps (Settings → Pets → Outside AntiGem)
         ai.antigem.ui.components.pet.PetFloating.attach(this, chatViewModel)
         ai.antigem.data.agent.ChatCompletionMonitor.start(application, chatViewModel)
-        // notifications and the in-app banner when a chat needs you or finishes (Settings → Agents)
+        // Notifications and the in-app banner (Settings → Notifications & alerts)
         ai.antigem.data.attention.AgentNotifier.start(application, chatViewModel)
         ai.antigem.data.memory.MemorySync.start(chatViewModel)
         handleIncomingFileIntent(intent)
@@ -188,7 +190,9 @@ class MainActivity : ComponentActivity() {
                     ai.antigem.data.voice.VoiceCallLauncher.setAppVisible(true)
                     ai.antigem.data.attention.AttentionHub.setAppVisible(true)
                 }
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> resumeJarvisTalk()
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    pendingJarvisTalk = false
                     ai.antigem.data.voice.VoiceCallLauncher.setAppVisible(false)
                     ai.antigem.data.attention.AttentionHub.setAppVisible(false)
                 }
@@ -348,6 +352,7 @@ class MainActivity : ComponentActivity() {
             val bottomNavigation by switcherPrefs.bottomNavigation.collectAsState(
                 initial = remember(switcherPrefs) { switcherPrefs.bottomNavigationSync() }
             )
+            SideEffect { nav.chatTabs.config = bottomNavigation.takeIf { it.enabled } }
             val pageOverviewInUse = pillMode.hasOverview || bottomNavigation.enabled
             // Where the chat's bottom input area starts (root px); read only inside the switcher, so updates don't
             // recompose this whole screen.
@@ -382,6 +387,15 @@ class MainActivity : ComponentActivity() {
             val languageUpdateOffer = ai.antigem.i18n.LanguageUpdateCheck.offer
             // the first-launch setup is done (or was never needed): until then it is the only thing on screen
             val setupDone by ai.antigem.ui.onboarding.FirstSetup.done.collectAsState()
+            val analytics = remember { ai.antigem.data.analytics.AndroidAnalytics.get(this@MainActivity) }
+            val analyticsState = analytics?.state?.collectAsState()?.value
+            val publicPane = history.activeMode != AppViewMode.PRIVATE_SPACE
+            if (analytics != null && publicPane) {
+                androidx.lifecycle.compose.LifecycleResumeEffect(analytics) {
+                    analytics.foreground(true)
+                    onPauseOrDispose { analytics.foreground(false) }
+                }
+            }
 
             LaunchedEffect(isFloatingDiagnosticsEnabled) {
                 if (isFloatingDiagnosticsEnabled) {
@@ -504,8 +518,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
-                        // a newer app version during the setup: from the welcome page's card, or at once when it is critical
-                        pendingUpdateInfo?.takeIf { setupUpdateOpen || it.isCritical }?.let { updateInfo ->
+                        // Required updates open immediately. Optional ones open from the welcome card.
+                        pendingUpdateInfo?.takeIf { setupUpdateOpen || it.isRequired }?.let { updateInfo ->
                             ai.antigem.ui.updater.AppUpdateDialog(
                                 updateInfo = updateInfo,
                                 onDismiss = {
@@ -545,6 +559,9 @@ class MainActivity : ComponentActivity() {
                             onLater = { hasSkippedInstaller = true }
                         )
                     } else {
+                        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            ai.antigem.data.local.LocalTerminalManager.onAppOpened(applicationContext)
+                        }
                         val terminalSessions by ai.antigem.data.local.LocalTerminalManager.sessions.collectAsState()
                         var hasEverOpenedTerminal by remember { mutableStateOf(false) }
                         if (currentViewMode == AppViewMode.TERMINAL) {
@@ -617,13 +634,25 @@ class MainActivity : ComponentActivity() {
                         }
                         val bottomBar = rememberBottomBar(bottomNavigation, terminalPanes)
                         val pins = bottomNavigation.visiblePins(networkActive)
+                        val chatPins = if (bottomNavigation.enabled) {
+                            rememberChatPinActions(switcherPrefs, bottomNavigation.chats)
+                        } else null
+                        val openTab: (String) -> Unit = { id ->
+                            val chat = bottomNavigation.chats[id]
+                            when {
+                                chat != null -> nav.selectHistoryChat(chat.id, chat.agent)
+                                id == "chat" -> nav.openMainChatTab()
+                                else -> openPageFromOverview(id)
+                            }
+                        }
                         val embeddedNavigation = if (bottomBar == null) null else EmbeddedNavigation(
-                            bottomBar.height, pins, bottomNavigation.haptics,
-                            onOpen = openPageFromOverview, onOverview = { toggleOverview(true) }
+                            bottomBar.height, pins, bottomNavigation, chatViewModel.currentConversation,
+                            onOpen = openTab, onOverview = { toggleOverview(true) }
                         )
                         // The native views only need to leave TalkBack while covered.
                         val talkBackOn = ai.antigem.ui.components.LocalTalkBackOn.current
                         CompositionLocalProvider(
+                            LocalChatPinActions provides chatPins,
                             LocalBottomBar provides bottomBar,
                             LocalBottomSpace provides (bottomBar?.space ?: 0.dp),
                             ai.antigem.ui.components.LocalAppFocusCoordinator provides focusCoordinator,
@@ -963,7 +992,7 @@ class MainActivity : ComponentActivity() {
                                             active = history.activeMode,
                                             covered = showPageOverview,
                                             surface = pageSurface,
-                                            onOpen = openPageFromOverview,
+                                            onOpen = openTab,
                                             onOverview = { toggleOverview(true) }
                                         )
                                     }
@@ -1225,6 +1254,8 @@ class MainActivity : ComponentActivity() {
                                     showBetaOffNotice -> "beta_off"
                                     settingsResetNotice -> "settings_reset"
                                     languageUpdateOffer != null -> "language"
+                                    publicPane && analyticsState?.loading == false &&
+                                        analyticsState.record.consent == ai.antigem.analytics.Consent.UNDECIDED -> "analytics"
                                     !securityReviewDone && "security" !in answeredNotices -> "security"
                                     !launcherQuestionDone && "terminal_icon" !in answeredNotices -> "terminal_icon"
                                     linuxDue && !linuxUpdate.running -> "termux_update"
@@ -1246,6 +1277,7 @@ class MainActivity : ComponentActivity() {
                                 SideEffect {
                                     ai.antigem.ui.onboarding.StartupGate.set(appUpdateCheckDone && dueNotice == null && shownNotice == null && !otherDialogOpen)
                                 }
+                                ai.antigem.ui.settings.AgentUpdateHost(chatViewModel)
                                 when (shownNotice) {
                                     "termux_update" -> if (linuxDue && !linuxUpdate.running && !otherDialogOpen) {
                                         TermuxUpdatePrompt(
@@ -1280,6 +1312,9 @@ class MainActivity : ComponentActivity() {
                                             onNotNow = { ai.antigem.i18n.LanguageUpdateCheck.notNow(this@MainActivity) },
                                             onDone = { ai.antigem.i18n.LanguageUpdateCheck.clear() }
                                         )
+                                    }
+                                    "analytics" -> if (analytics != null && dueNotice == "analytics") {
+                                        ai.antigem.ui.onboarding.AnalyticsNotice(analytics)
                                     }
                                     "security" -> ai.antigem.ui.onboarding.SecurityReviewDialog(
                                         onComplete = {
@@ -1390,17 +1425,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The Jarvis Quick Settings tile opened the app: start listening once the window is in front. Only for an intent
-     * the app signed: this screen is exported, and another app must not switch the microphone on.
-     */
+    private var pendingJarvisTalk = false
+
+    /** Only a signed request can start the microphone on this exported screen. */
     private fun handleJarvisIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(ai.antigem.data.jarvis.JarvisTileService.EXTRA_TALK, false) != true) return
         intent.removeExtra(ai.antigem.data.jarvis.JarvisTileService.EXTRA_TALK)
         if (!ai.antigem.data.security.AppIntentKey.isTrusted(this, intent, ai.antigem.data.security.AppIntentKey.JARVIS_TALK)) return
-        window.decorView.postDelayed({
-            if (ai.antigem.data.jarvis.JarvisController.isAttached) ai.antigem.data.jarvis.JarvisController.startListening()
-        }, 700)
+        pendingJarvisTalk = true
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) resumeJarvisTalk()
+    }
+
+    /** Consume once on resume, after Jarvis attaches, even on a slow cold start. */
+    private fun resumeJarvisTalk() {
+        if (!pendingJarvisTalk) return
+        pendingJarvisTalk = false
+        ai.antigem.data.jarvis.JarvisLauncher.launch(this, inApp = true)
     }
 
     /** The Voice call tile or shortcut opened the app: the chat screen starts the call once the server is up (signed only). */

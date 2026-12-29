@@ -1,5 +1,7 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.RefreshIconButton
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.agent.dsh.DshPluginsAnswer
 import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.bool
@@ -36,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -86,7 +88,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
-import ai.antigem.ui.components.mergedIntoRow
+import ai.antigem.ui.settings.components.settingsToggle
+import ai.antigem.ui.settings.components.settingsFocusRing
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 // Settings → DeepSeek Harness → Plugins. dsh's own plugin manager (pnpm installs into AntiGem's dsh profile, bundle and
 // plugin switches) through the bridge's /api/dsh/plugins routes. There is no hot reload: a change applies when dsh
@@ -491,7 +499,8 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     val client = backend.client
     val settings = backend.settings
     // dsh's own packages are installed in the version of the dsh that runs them
-    val dshVersion = backend.status.collectAsState().value?.version.orEmpty()
+    val status by backend.status.collectAsState()
+    val dshVersion = status?.version.orEmpty()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
@@ -530,15 +539,23 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     suspend fun reload() {
         val gen = loadGen.incrementAndGet()
         loading = true
+        slow = false
         val lang = dpUiLanguage()
         val timer = scope.launch {
             delay(2_500)
             if (loadGen.get() == gen) slow = true
         }
-        val r = withContext(Dispatchers.Default) {
-            client.plugins().mapCatching { ans -> Triple(ans.restartPending, dpParseList(ans, lang), ans.cached) }
+        val r = try {
+            withContext(Dispatchers.Default) {
+                client.plugins().mapCatching { ans -> Triple(ans.restartPending, dpParseList(ans, lang), ans.cached) }
+            }
+        } finally {
+            timer.cancel()
+            if (loadGen.get() == gen) {
+                loading = false
+                slow = false
+            }
         }
-        timer.cancel()
         if (loadGen.get() != gen) return
         r.onSuccess { (restart, list, cached) ->
             data = list
@@ -547,8 +564,6 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
             pending = restart
             error = null
         }.onFailure { error = it.message ?: L.dsh.plugins.couldNotListThePlugins }
-        loading = false
-        slow = false
     }
 
     /** One plugin manager change for [key]; [done] (on success) is the toast. Then the list is read again. */
@@ -713,14 +728,19 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
         }
     }
 
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
-    // the saved list is on screen while dsh starts: read the live one once it runs
-    val dshRunning = backend.status.collectAsState().value?.running == true
-    LaunchedEffect(dshRunning, cachedShown) { if (dshRunning && cachedShown) reload() }
-    LaunchedEffect(cachedShown) {
-        while (cachedShown) {
-            delay(4_000)
-            backend.refreshStatus()
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) {
+        LaunchedEffect(Unit) { reload() }
+        // The cached catalog is useful while dsh starts. Only poll on the active page.
+        val dshRunning = status?.running == true
+        if (dshRunning && cachedShown) LaunchedEffect(Unit) {
+            snapshotFlow { loading }.first { !it }
+            if (cachedShown && status?.running == true) reload()
+        }
+        LaunchedEffect(cachedShown) {
+            while (cachedShown) {
+                delay(4_000)
+                backend.refreshStatus()
+            }
         }
     }
 
@@ -754,13 +774,13 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                         L.dsh.plugins.pluginsAddToolsServicesAndPanels,
                         fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { scope.launch { reload() } }, enabled = !loading) {
-                        Icon(Icons.Outlined.Refresh, L.common.refresh)
-                    }
+                    RefreshIconButton(loading) { scope.launch { reload() } }
                 }
             }
         }
-        if (loading || cachedShown) item(key = "loading") { DpLoading(hasData = d != null, slow = slow || cachedShown) }
+        if (cachedShown || (loading && (d == null || slow))) item(key = "loading") {
+            DpLoading(hasData = d != null, slow = slow || cachedShown)
+        }
         error?.let { e ->
             item(key = "error") {
                 ai.antigem.ui.settings.agents.AgentCard {
@@ -1068,10 +1088,7 @@ private fun DpInstallCard(
             modifier = Modifier.fillMaxWidth()
         )
         if (normalized.isNotEmpty() && normalized != spec.trim()) DpHint(L.dsh.plugins.installsNormalized(normalized))
-        Row(
-            Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
-        ) {
+        SettingsActions(Modifier.padding(top = 8.dp)) {
             OutlinedButton(onClick = onCheck, enabled = normalized.isNotEmpty() && !inspecting) {
                 if (inspecting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 else Text(L.common.check, fontSize = 12.sp)
@@ -1115,19 +1132,20 @@ private fun DpBundleCard(
     val op = ops[b.name]
     ClaudeCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(enabled = b.rows.isNotEmpty(), onClick = onOpen)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        b.title, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (b.official) DpBadge(L.dsh.plugins.official)
+            val expand = if (b.rows.isEmpty()) Modifier else Modifier.settingsFocusRing().clickable(
+                role = Role.Button, onClickLabel = if (open) L.common.collapse else L.common.expand, onClick = onOpen
+            ).heightIn(min = 48.dp)
+            Row(Modifier.weight(1f).then(expand), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SettingsActions {
+                        Text(b.title, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (b.official) DpBadge(L.dsh.plugins.official)
+                    }
+                    val facts = listOfNotNull(b.version?.let { v -> "v$v" }, dpAvailabilityText(b), b.name.takeIf { it != b.title })
+                    if (facts.isNotEmpty()) DpHint(facts.joinToString(" · "), maxLines = 2)
                 }
-                val facts = listOfNotNull(b.version?.let { v -> "v$v" }, dpAvailabilityText(b), b.name.takeIf { it != b.title })
-                if (facts.isNotEmpty()) DpHint(facts.joinToString(" · "), maxLines = 2)
-            }
-            if (b.rows.isNotEmpty()) IconButton(onClick = onOpen) {
-                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) L.common.collapse else L.common.expand)
+                if (b.rows.isNotEmpty()) Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
             }
             when {
                 op != null -> DpProgress(op)
@@ -1139,7 +1157,13 @@ private fun DpBundleCard(
                     // TalkBack: which one this turns on or off
                     modifier = Modifier.semantics { contentDescription = b.title }
                 )
-                b.readOnlyReason != null -> Switch(checked = b.enabled, onCheckedChange = null, enabled = false)
+                b.readOnlyReason != null -> Switch(checked = b.enabled, onCheckedChange = null, enabled = false,
+                    modifier = Modifier.semantics {
+                        contentDescription = b.title
+                        role = Role.Switch
+                        toggleableState = ToggleableState(b.enabled)
+                        disabled()
+                    })
                 else -> {}
             }
         }
@@ -1158,9 +1182,7 @@ private fun DpBundleCard(
 
         val canInstall = b.missing && !b.installed && b.installSpec != null
         val canUpdate = b.update == "registry"
-        if (op == null && (canInstall || canUpdate || b.removable)) Row(
-            Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (op == null && (canInstall || canUpdate || b.removable)) SettingsActions(Modifier.padding(top = 8.dp)) {
             if (canInstall) Button(
                 onClick = onInstall, enabled = !busy,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -1179,7 +1201,10 @@ private fun DpBundleCard(
             b.rows.forEach { r ->
                 val id = r.entryId
                 val entry = id?.let { plugins[it] }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val toggle = if (id != null && entry != null && ops["p:$id"] == null) {
+                    Modifier.settingsToggle(entry.enabled, { on -> onTogglePlugin(r, id, on) }, enabled = entry.readOnlyReason == null)
+                } else Modifier
+                Row(toggle.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         if (r.description.isNotBlank()) Text(
@@ -1189,14 +1214,7 @@ private fun DpBundleCard(
                     }
                     if (id != null && entry != null) {
                         if (ops["p:$id"] != null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                        else Switch(
-                            checked = entry.enabled,
-                            onCheckedChange = { on -> onTogglePlugin(r, id, on) },
-                            enabled = entry.readOnlyReason == null,
-                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
-                            // TalkBack: which one this turns on or off
-                            modifier = Modifier.semantics { contentDescription = r.title }
-                        )
+                        else Switch(checked = entry.enabled, onCheckedChange = null, enabled = entry.readOnlyReason == null)
                     }
                 }
             }
@@ -1216,17 +1234,19 @@ private fun DpVersionDialog(pick: DpVersionPick, onDismiss: () -> Unit, onUpdate
         onDismissRequest = onDismiss,
         title = { Text(L.dsh.plugins.updateTitle(pick.bundle.title), fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
                 pick.installed?.let { installed -> DpHint(L.dsh.plugins.installedInstalled(installed)) }
                 pick.versions.forEach { v ->
                     Row(
-                        Modifier.fillMaxWidth().selectable(selected = chosen == v.version, enabled = v.usable, role = Role.RadioButton) { chosen = v.version }.padding(vertical = 2.dp),
+                        Modifier.fillMaxWidth().settingsFocusRing()
+                            .selectable(selected = chosen == v.version, enabled = v.usable, role = Role.RadioButton) { chosen = v.version }
+                            .heightIn(min = 48.dp).padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
-                            selected = chosen == v.version, onClick = { chosen = v.version }, enabled = v.usable,
+                            selected = chosen == v.version, onClick = null, enabled = v.usable,
                             colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.mergedIntoRow()
+                            modifier = Modifier.padding(end = 12.dp)
                         )
                         Column(Modifier.weight(1f)) {
                             Text(v.version, fontSize = 13.sp, fontWeight = FontWeight.Medium)

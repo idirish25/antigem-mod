@@ -5,6 +5,8 @@ import com.squareup.wire.GrpcStatus
 import exa.language_server_pb.AgentStatePageUpdateRequest
 import exa.language_server_pb.Slice
 import exa.language_server_pb.TrajectoryUpdate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
 
 /** Each subscription starts with a snapshot. Recalculate its bounds after every disconnect.
@@ -91,6 +93,18 @@ internal fun liveReadRetryDelay(failure: Exception?, attempt: Int): Long? {
 /** One per open chat. A quiet tool is fine. Require independent evidence of a missed
  * update and probe an unchanged disagreement only once (e.g. background work). */
 internal class AgyStreamWatchdog {
+    private var lastCloudCheck = -1L
+
+    /** Both feeds can miss the same cloud update. Probe one step only when
+     * expecting work, never on an idle chat or while frames keep arriving. */
+    fun shouldCheckCloud(now: Long, silentMs: Long, running: Boolean, pending: Boolean): Boolean {
+        if (!pending && !running) return false
+        if (silentMs < (if (pending) 10_000L else 30_000L)) return false
+        if (lastCloudCheck >= 0 && now - lastCloudCheck < 30_000L) return false
+        lastCloudCheck = now
+        return true
+    }
+
     private var mismatchSince = -1L
     private var lastProbe = -1L
     private var probedSteps = -1
@@ -122,11 +136,38 @@ internal class AgyStreamWatchdog {
     }
 }
 
+/** Keep automatic delivery paused until the new page arrives. A routine resume
+ * read does not mean the write connection failed or require a reconnect banner. */
+internal class AgyReadRecovery {
+    private val refreshing = MutableStateFlow(false)
+    private val retrying = MutableStateFlow(false)
+    val refreshingRead = refreshing.asStateFlow()
+    val isReconnecting = retrying.asStateFlow()
+
+    fun beginRefresh(): Boolean {
+        if (retrying.value || refreshing.value) return false
+        refreshing.value = true
+        return true
+    }
+
+    fun retry() {
+        retrying.value = true
+        refreshing.value = false
+    }
+
+    fun finish() {
+        refreshing.value = false
+        retrying.value = false
+    }
+}
+
 /** Main-thread state for one selected chat. A surviving ViewModel can outlive its Activity.
  * A foreground event is consumed once, including when the two chat windows share it. */
 internal class AgyResumeGuard {
     private var hiddenAt: Long? = null
     private var progressAt: Long? = null
+    var lastAbsenceMs: Long? = null
+        private set
 
     fun hidden(now: Long) {
         hiddenAt = now
@@ -137,6 +178,7 @@ internal class AgyResumeGuard {
     }
 
     fun resumed(now: Long): Boolean {
+        lastAbsenceMs = hiddenAt?.let { now - it }
         val left = hiddenAt ?: return false
         hiddenAt = null
         if (now - left < 15_000L) return false

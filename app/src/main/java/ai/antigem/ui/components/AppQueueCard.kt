@@ -46,11 +46,7 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
         manager.editing(edit?.id ?: confirmSend?.first ?: drag ?: if (clear || menu) "options" else null)
         onDispose { manager.editing(null) }
     }
-    Surface(
-        Modifier.fillMaxWidth().padding(top = 6.dp),
-        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(.5.dp, accent.copy(alpha = .32f))
-    ) {
+    QueueSurface(accent, Modifier.padding(top = 6.dp)) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable { collapsed = !collapsed }.padding(vertical = 6.dp),
@@ -203,4 +199,15 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
             dismissButton = { TextButton({ edit = null }) { Text(L.common.cancel) } }
         )
     }
+}
+
+/** Shared with the Settings specimen, which has no manager, delivery key or input handlers. */
+@Composable
+internal fun QueueSurface(accent: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier,
+    content: @Composable () -> Unit) {
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(.5.dp, accent.copy(alpha = .32f)), content = content
+    )
 }

@@ -1,6 +1,10 @@
 package ai.antigem.ui.onboarding
 
+import ai.antigem.analytics.Consent
+import ai.antigem.data.analytics.AndroidAnalytics
 import ai.antigem.data.local.LocalEnvironmentManager
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import ai.antigem.data.preferences.TerminalLauncherManager
 import ai.antigem.data.updater.AppUpdateInfo
 import ai.antigem.domain.model.AgentKind
@@ -54,13 +58,13 @@ import kotlinx.coroutines.launch
  * The setup's pages in order. [number]: its place in "Step x of 5" (0: not counted). The server / PC page is part of
  * the Linux step (it is the other answer to "where do the agents run").
  */
-enum class SetupStep(val number: Int) { WELCOME(0), PERMISSIONS(1), LINUX(2), SERVER(2), AGENTS(3), LOOK(4), SAFETY(5), DONE(0) }
+enum class SetupStep(val number: Int) { WELCOME(0), PRIVACY(0), PERMISSIONS(1), LINUX(2), SERVER(2), AGENTS(3), LOOK(4), SAFETY(5), DONE(0) }
 
 private const val TOTAL_STEPS = 5
 
 /**
  * The first-launch setup, one full screen with one page at a time (never dialogs on top of each other):
- * Welcome (with the language button) → 1 Permissions → 2 Linux environment (or a server / PC) → 3 Agents →
+ * Welcome (with language) → optional privacy choice → 1 Permissions → 2 Linux environment (or a server / PC) → 3 Agents →
  * 4 Make it yours (theme, Gemmy, Terminal icon) → 5 Stay safe (the security check) → You're all set.
  *
  * Pages slide in the direction of travel (back slides the other way); the bar on top fills as steps are done. Back
@@ -84,6 +88,9 @@ fun OnboardingHost(
     val scope = rememberCoroutineScope()
     val prefs = viewModel.authPreferences
 
+    val analytics = remember { AndroidAnalytics.get(context) }
+    val analyticsState = analytics?.state?.collectAsState()?.value
+    val needsChoice = analyticsState?.record?.consent == Consent.UNDECIDED
     var step by remember { mutableStateOf(resumeStep(context)) }
     var forward by remember { mutableStateOf(true) }
     var linux by remember { mutableStateOf(FirstSetup.linux) }
@@ -105,6 +112,11 @@ fun OnboardingHost(
         FirstSetup.saveStep(to.name)
     }
 
+    // Skip on replay and after a choice, including a restart mid-setup.
+    LaunchedEffect(step, needsChoice) {
+        if (step == SetupStep.PRIVACY && !needsChoice) go(SetupStep.PERMISSIONS)
+    }
+
     fun setLinux(value: FirstSetup.Linux) {
         linux = value
         FirstSetup.setLinux(value)
@@ -112,7 +124,7 @@ fun OnboardingHost(
 
     val previous: SetupStep? = when (step) {
         SetupStep.WELCOME -> null
-        SetupStep.PERMISSIONS -> SetupStep.WELCOME
+        SetupStep.PRIVACY, SetupStep.PERMISSIONS -> SetupStep.WELCOME
         SetupStep.LINUX -> SetupStep.PERMISSIONS
         SetupStep.SERVER -> SetupStep.LINUX
         SetupStep.AGENTS -> if (linux == FirstSetup.Linux.SERVER || linux == FirstSetup.Linux.PC) SetupStep.SERVER else SetupStep.LINUX
@@ -189,8 +201,10 @@ fun OnboardingHost(
                                 updateInfo = updateInfo,
                                 onOpenUpdate = onOpenUpdate,
                                 onOpenLanguage = { languageOpen = true },
-                                onNext = { go(SetupStep.PERMISSIONS) }
+                                onNext = { go(if (needsChoice) SetupStep.PRIVACY else SetupStep.PERMISSIONS) }
                             )
+
+                            SetupStep.PRIVACY -> if (analytics != null) AnalyticsStep(analytics)
 
                             SetupStep.PERMISSIONS -> PermissionsStep {
                                 // as when the old permissions screen closed: the background service may run now
@@ -276,6 +290,7 @@ fun OnboardingHost(
 }
 
 private fun titleOf(step: SetupStep): String = when (step) {
+    SetupStep.PRIVACY -> L.analytics.title
     SetupStep.PERMISSIONS -> L.common.permissions
     SetupStep.LINUX -> L.onboarding.host.titleLinux
     SetupStep.SERVER -> L.onboarding.host.titleServer

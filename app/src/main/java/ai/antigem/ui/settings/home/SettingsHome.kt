@@ -12,6 +12,8 @@ import ai.antigem.ui.settings.navigation.SettingsAvailability
 import ai.antigem.ui.settings.navigationGroup
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +30,7 @@ internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) 
     val personal = listOf(
         row(APPEARANCE, icons.Appearance, green),
         row(CHAT_NAVIGATION, icons.Chat, blue),
+        row(BATTERY, icons.Battery, green),
         row(NOTIFICATIONS, icons.Alerts, amber, L.settings.home.notifications),
         row(LANGUAGE, icons.Language, violet, L.settings.home.language),
         row(HOME_SCREEN, icons.Home, orange)
@@ -44,6 +47,7 @@ internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) 
         row(EXTENSIONS, icons.Extensions, orange)
     )
     val app = buildList {
+        if (access.allows(ANALYTICS)) add(row(ANALYTICS, Icons.Outlined.Shield, blue))
         add(row(DATA_RECOVERY, icons.Recovery, green))
         add(row(ABOUT_HELP, icons.Info, blue))
         if (access.allows(DEVELOPER)) add(row(DEVELOPER, icons.Developer, violet))

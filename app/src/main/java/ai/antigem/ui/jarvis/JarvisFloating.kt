@@ -96,7 +96,7 @@ import ai.antigem.i18n.L
  *
  * Dragging the orb shows a ✕ at the bottom: dropped there, the orb hides until the user talks to Jarvis in the app
  * again (the card still shows while Jarvis listens or speaks, e.g. from the tile). Talking goes through
- * [JarvisLauncher.talkOutside]. Nothing floats while AntiGem is on screen (its own orb is there) or during an
+ * [JarvisLauncher.launch]. Nothing floats while AntiGem is on screen (its own orb is there) or during an
  * Antigravity voice call.
  */
 object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDispatcherOwner {
@@ -191,13 +191,7 @@ object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDi
 
     /** A tap on the floating orb (or Reply / Talk): talk to Jarvis with the app in the background. */
     private fun talk() {
-        val a = app ?: return
-        if (!JarvisController.hasMic()) {
-            JarvisController.showProblem(L.jarvis.floating.jarvisNeedsTheMicrophoneAllowIt)
-            JarvisLauncher.openApp(a)
-            return
-        }
-        JarvisLauncher.talkOutside()
+        app?.let { JarvisLauncher.launch(it) }
     }
 
     private fun openPanel() {

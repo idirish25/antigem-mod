@@ -2,7 +2,6 @@ package ai.antigem.data.rea
 
 import android.content.Context
 import kotlinx.coroutines.ensureActive
-import android.os.PowerManager
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
@@ -70,7 +69,8 @@ object ReaManager {
     private val CHROOT_SHARE = ChrootSetup.shareDir("antigem-rea")
     // Ubuntu names the JDK folder after the CPU: -arm64 on phones, -amd64 in the x86_64 build
     private val JAVA_BIN = "usr/lib/jvm/java-21-openjdk-${if (BuildConfig.TARGET_ABI == "x86_64") "amd64" else "arm64"}/bin/java"
-    private const val JADX_JAR = "root/tools/jadx-headless-mcp-0.7.1-all.jar"
+    private const val JADX_JAR = "jadx-headless-mcp.jar"
+    private val legacyJadxJar = Regex("""jadx-headless-mcp-\d+\.\d+\.\d+-all\.jar""")
     private const val GROUPS_ENV = "REA_GROUPS"
     private const val MODE_ENV = "REA_MODE"
     private const val DIRECT_GROUPS_ENV = "REA_DIRECT_GROUPS"
@@ -247,7 +247,7 @@ object ReaManager {
     @Volatile private var job: Job? = null
     @Volatile private var runInstall: ChrootInstall? = null
     @Volatile private var stopJob: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:rea-setup")
 
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -318,6 +318,50 @@ object ReaManager {
         return status
     }
 
+    // Passive refresh must not run downloaded code. Before setup 1.1.3 the MCP launcher named
+    // its JAR directly. Honor that exact choice, even if a different version is also on disk.
+    private fun hasJadx(root: File): Boolean {
+        val tools = File(root, "root/tools")
+        fun present(file: File) = file.isFile && file.length() > 0
+        val launcher = File(shareDir, "rea-mcp")
+        val legacy = runCatching {
+            launcher.useLines { lines ->
+                lines.map { it.trim().removePrefix("REA_JADX_MCP_JAR=/root/tools/") }
+                    .firstOrNull { legacyJadxJar.matches(it) }
+            }
+        }.getOrNull()
+        if (legacy != null) return present(File(tools, legacy))
+        if (present(File(tools, JADX_JAR))) return true
+        // A container can outlive the downloaded setup files.
+        return !launcher.exists() && tools.listFiles()?.any { legacyJadxJar.matches(it.name) && present(it) } == true
+    }
+
+    // Only run the downloaded script in response to an install, never on a passive page visit.
+    private suspend fun prootStepStatus(component: Component): String? {
+        val result = LocalEnvironmentManager.executeCommand(
+            "exec bash '$setupScriptPath' status < /dev/null", appContext, timeoutSeconds = 30
+        )
+        if (result.exitCode != 0) return null
+        val key = "${component.step}="
+        return result.output.lineSequence().firstOrNull { it.startsWith(key) }?.removePrefix(key)?.trim()
+    }
+
+    private suspend fun verifyInstalled(component: Component) {
+        val target = runInstall
+        UbuntuSetup.checkTarget(target?.path)
+        val status = if (target == null) prootStepStatus(component)
+            else chrootStatus(target, force = true)?.get(component.step)
+        UbuntuSetup.checkTarget(target?.path)
+        refreshNow(passive = true) // reuse the fresh chroot snapshot
+        UbuntuSetup.checkTarget(target?.path)
+        val snapshot = _state.value
+        if (status != "yes" || !snapshot.statusKnown || snapshot.runtimePath != target?.path ||
+            component !in snapshot.installed) {
+            appendLog("status: ${component.step}=${status ?: "unknown"}, detected=${component in snapshot.installed}")
+            error(L.rea.manager.installNotVerified(component.label))
+        }
+    }
+
     private suspend fun refreshNow(force: Boolean = false, passive: Boolean = false) {
         val ctx = appContext
         val chroot = ChrootSetup.install()
@@ -329,13 +373,15 @@ object ReaManager {
         val bin = File(prefix, "bin")
         val installed = buildSet {
             if (File(root, "usr/bin/apt-get").exists()) add(Component.CONTAINER)
-            if (File(root, "usr/bin/curl").exists() && File(root, "usr/bin/python3").exists()) add(Component.BASE)
+            if (File(root, "usr/bin/curl").exists() && File(root, "usr/bin/python3").exists() &&
+                File(root, "usr/bin/unzip").exists()) add(Component.BASE)
             if (File(root, JAVA_BIN).exists()) add(Component.JAVA)
             if (File(root, "root/tools/node/bin/node").exists()) add(Component.NODE)
             if (File(root, "root/tools/node/lib/node_modules/rea-agents/package.json").exists()) add(Component.REA)
-            if (File(root, JADX_JAR).exists()) add(Component.JADX)
-            if (File(root, "root/tools/apktool.jar").exists() && File(root, "usr/local/bin/apktool").exists()) add(Component.APKTOOL)
-            if (File(bin, "rea-mcp").exists() && File(shareDir, "rea-filter.mjs").exists()) add(Component.LAUNCHER)
+            if (hasJadx(root)) add(Component.JADX)
+            if (File(root, "root/tools/apktool.jar").length() > 0 && File(root, "usr/local/bin/apktool").exists()) add(Component.APKTOOL)
+            if (File(bin, "rea-mcp").exists() && File(bin, "rea-shell").exists() &&
+                File(shareDir, "rea-filter.mjs").exists()) add(Component.LAUNCHER)
             if (File(root, "usr/bin/objdump").exists() && File(bin, "rizin").exists()) add(Component.NATIVE)
             if (File(bin, "adb").exists()) add(Component.ADB)
             if (File(root, "root/tools/hermes/bin/hbc-decompiler").exists()) add(Component.HERMES)
@@ -548,8 +594,13 @@ object ReaManager {
         prefs.edit().putString("files_source", _state.value.source).apply()
         _state.update { it.copy(filesUpdate = null) }
         // A changed filter or launcher only reaches agents through the launcher step
-        if (Component.LAUNCHER in _state.value.installed) {
-            shellTask(L.rea.manager.updatingTheLauncher, "launcher", 600)
+        // A passive chroot page can have no cached status yet.
+        val target = runInstall
+        UbuntuSetup.checkTarget(target?.path)
+        val hasLauncher = if (target == null) File(prefix, "bin/rea-mcp").exists()
+            else chrootStatus(target, force = true)?.get(Component.LAUNCHER.step) == "yes"
+        if (hasLauncher && shellTask(L.rea.manager.updatingTheLauncher, "launcher", 600)) {
+            verifyInstalled(Component.LAUNCHER)
         }
     }
 
@@ -622,7 +673,7 @@ object ReaManager {
                 _state.update { it.copy(installing = c, batchIndex = i) }
                 val label = if (components.size > 1) L.rea.manager.stepValueOfComponentscountLabel(i + 1, components.size, c.label) else c.label
                 if (!shellTask("$label…", c.step, 3600, inTerminal = true)) return@runTask
-                refreshNow(force = true)
+                verifyInstalled(c)
             }
             report(if (components.size == 1) L.rea.manager.labelInstalled(components[0].label) else L.rea.manager.installedComponentscountParts(components.size))
         }
@@ -952,7 +1003,7 @@ object ReaManager {
                 it.copy(task = task, runId = it.runId + 1, outputHidden = false, stopping = false, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
                     installing = null, batch = emptyList(), batchIndex = 0)
             }
-            acquireWakeLock()
+            wakeLock.acquire(appContext, 3 * 60 * 60 * 1000L)
             try {
                 UbuntuSetup.checkTarget(target?.path)
                 if (task in setOf("doctor", "tools", "uninstall", "remove-container", "clean-cache", "uninstall-flutter") ||
@@ -967,7 +1018,7 @@ object ReaManager {
                 appendLog("✗ ${e.message ?: e.javaClass.simpleName}")
                 report(e.message ?: L.rea.manager.failed, isError = true)
             } finally {
-                releaseWakeLock()
+                wakeLock.release()
                 pidFile.delete()
                 // also after Stop (the job is cancelled; reading the chroot's status still has to happen)
                 withContext(NonCancellable) {
@@ -1112,21 +1163,6 @@ object ReaManager {
     }
 
     private fun appendLog(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(600)) }
-
-    private fun acquireWakeLock() {
-        runCatching {
-            val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AntiGem:rea-setup").apply {
-                setReferenceCounted(false)
-                acquire(3 * 60 * 60 * 1000L)
-            }
-        }.onFailure { Log.w(TAG, "wake lock: ${it.message}") }
-    }
-
-    private fun releaseWakeLock() {
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
-    }
 
     /** SIGTERM to [root] and every process under it (read from /proc; all run as this app's UID), SIGKILL to survivors. */
     private suspend fun killTree(root: Int) {

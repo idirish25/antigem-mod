@@ -26,6 +26,7 @@ import (
 	"gemini-server/pkg/attention"
 	"gemini-server/pkg/checkpoint"
 	"gemini-server/pkg/claude"
+	"gemini-server/pkg/cliutil"
 	"gemini-server/pkg/codex"
 	"gemini-server/pkg/config"
 	"gemini-server/pkg/devicelink"
@@ -37,11 +38,13 @@ import (
 	"gemini-server/pkg/memory"
 	"gemini-server/pkg/nativehost"
 	"gemini-server/pkg/opencode"
+	"gemini-server/pkg/phoneenv"
 	"gemini-server/pkg/plugins"
 	"gemini-server/pkg/relocate"
 	"gemini-server/pkg/runlog"
 	"gemini-server/pkg/security"
 	"gemini-server/pkg/term"
+	"gemini-server/pkg/termuxmirrors"
 	"gemini-server/pkg/ws"
 )
 
@@ -176,6 +179,9 @@ func stdoutIsTerminal() bool {
 
 // Maintenance and Chrome own the process streams before any bridge options or logging.
 func earlyMode(args []string) string {
+	if len(args) > 0 && args[0] == "termux-mirrors" {
+		return "termux-mirrors"
+	}
 	if len(args) > 0 && args[0] == "relocate-debs" {
 		return "relocate-debs"
 	}
@@ -189,7 +195,20 @@ func earlyMode(args []string) string {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "env-shell" {
+		if phoneenv.Shell(args[1:]) != nil {
+			fmt.Fprintln(os.Stderr, "Could not start shell with AntiGem environment variables")
+			os.Exit(1)
+		}
+		return
+	}
 	switch earlyMode(args) {
+	case "termux-mirrors":
+		if len(args) > 1 && args[1] == "test" {
+			androiddns.Configure()
+			androidcerts.Configure()
+		}
+		os.Exit(termuxmirrors.Main(args[1:]))
 	case "relocate-debs":
 		os.Exit(relocate.Main(args[1:], os.Stdin, os.Stdout, os.Stderr))
 	case "native-host":
@@ -671,6 +690,23 @@ func run(options devicelink.Options, args []string) int {
 	mux.HandleFunc("/api/auth/start-login", h.StartLoginHandler)
 	mux.HandleFunc("/api/auth/forward-callback", h.ForwardLoginCallbackHandler)
 	mux.HandleFunc("/api/server/info", h.ServerInfoHandler)
+	checks := make(map[string]cliutil.ReleaseCheck)
+	if !skipHub {
+		checks["agy"] = h.CheckAgyRelease
+	}
+	if claudeMgr != nil {
+		checks["claude"] = claudeMgr.CheckRelease
+	}
+	if openCodeMgr != nil {
+		checks["opencode"] = openCodeMgr.CheckRelease
+	}
+	if codexMgr != nil {
+		checks["codex"] = codexMgr.CheckRelease
+	}
+	if dshMgr != nil {
+		checks["dsh"] = dshMgr.CheckRelease
+	}
+	mux.HandleFunc("GET /api/agent-updates/", cliutil.ReleaseHandler(checks))
 	mux.HandleFunc("/api/agy/cli", h.AgyCliHandler)
 	mux.HandleFunc("/api/agy/cli/uninstall-info", h.AgyCliUninstallInfoHandler)
 	mux.HandleFunc("/api/agy/cli/install", h.AgyCliInstallHandler)
@@ -702,6 +738,7 @@ func run(options devicelink.Options, args []string) int {
 	// Files screen (explorer): places, details, safe create / rename, batch copy / move / delete, zip, unzip, search, streaming
 	mux.HandleFunc("/api/fs/roots", h.FsRootsHandler)
 	mux.HandleFunc("/api/fs/stat", h.FsStatHandler)
+	mux.HandleFunc("/api/fs/storage", h.StorageHandler())
 	mux.HandleFunc("/api/fs/new", h.FsNewHandler)
 	mux.HandleFunc("/api/fs/rename", h.FsRenameHandler)
 	mux.HandleFunc("/api/fs/chmod", h.FsChmodHandler)
@@ -859,7 +896,7 @@ func run(options devicelink.Options, args []string) int {
 					io.Closer
 				}{io.MultiReader(bytes.NewReader(bodyBytes), r.Body), r.Body}
 			}
-			if err == nil && len(bodyBytes) > 0 {
+			if err == nil && len(bodyBytes) > 0 && r.URL.Path != "/api/fs/storage" {
 				trimmed := strings.TrimSpace(string(bodyBytes))
 				if len(trimmed) > 300 {
 					reqPayload = trimmed[:300] + "... (truncated)"
@@ -901,6 +938,12 @@ func run(options devicelink.Options, args []string) int {
 			}
 		}()
 
+		// Storage progress and results contain private paths and can be large.
+		// Keep authentication, panic recovery and the response guard, without the log copy.
+		if r.URL.Path == "/api/fs/storage" {
+			corsHandler.ServeHTTP(w, r)
+			return
+		}
 		corsHandler.ServeHTTP(rec, r)
 
 		// Log API errors (status >= 400 or response payload containing "error" / "success":false)

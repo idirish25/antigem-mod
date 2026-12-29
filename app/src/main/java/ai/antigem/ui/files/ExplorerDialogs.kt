@@ -1,5 +1,6 @@
 package ai.antigem.ui.files
 
+import ai.antigem.ui.components.AdaptiveSegmentedRow
 import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -72,6 +73,8 @@ internal fun PlacesSheet(
     currentPath: String,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
+    onStorage: ((Boolean) -> Unit)? = null,
+    storageHost: String? = null,
     // this side's starred files and folders, newest first
     favorites: List<FavoriteItem> = emptyList(),
     onPickFavorite: (FavoriteItem) -> Unit = {},
@@ -80,6 +83,10 @@ internal fun PlacesSheet(
     AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             item { Text(L.files.explorerDialogs.places, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp)) }
+            if (onStorage != null) {
+                item { PlaceRow(Icons.Outlined.DataUsage, L.storage.title, storageHost ?: L.storage.local, false) { onStorage(false) } }
+                item { PlaceRow(Icons.Outlined.DeleteOutline, L.storage.bin, storageHost ?: L.storage.recover, false) { onStorage(true) } }
+            }
             if (favorites.isNotEmpty()) {
                 item { SectionLabel(L.files.explorerDialogs.favorites) }
                 items(favorites, key = { "f" + it.path }) { f ->
@@ -384,65 +391,6 @@ internal fun OpenWithSheet(
     }
 }
 
-// ---------------- delete ----------------
-
-@Composable
-internal fun DeleteConfirmDialog(entries: List<ExplorerEntry>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val folders = entries.filter { it.isDir }
-    val nested = folders.sumOf { it.childCount }
-    val needsAck = folders.any { it.childCount > 0 } || entries.size > 5
-    var ack by remember { mutableStateOf(false) }
-    val title = if (entries.size == 1) "Delete \"${entries.first().name}\"?" else L.files.explorerDialogs.deleteEntriescountItems(entries.size)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(30.dp)) },
-        title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (entries.size > 1) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            entries.take(4).forEach { e ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    EntryIcon(e, 24.dp, thumbnails = false, corner = 7.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(e.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                                }
-                            }
-                            if (entries.size > 4) Text(L.files.explorerDialogs.andValueMore(entries.size - 4), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                if (folders.isNotEmpty()) {
-                    Text(
-                        if (nested > 0) L.files.explorerDialogs.foldersAreDeletedWithEverythingInside(if (nested > 1000) "1000+" else nested)
-                        else L.files.explorerDialogs.emptyFoldersWillBeRemoved,
-                        fontSize = 13.5.sp
-                    )
-                }
-                Text(L.files.explorerDialogs.thisIsPermanentDeletedFilesCannot, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
-                if (needsAck) {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { ack = !ack }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(ack) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(checked = ack, onCheckedChange = { ack = it }, colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error), modifier = Modifier.mergedIntoRow())
-                        Text(L.files.explorerDialogs.iUnderstandDeletePermanently, fontSize = 13.5.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = !needsAck || ack,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
-            ) { Text(L.common.delete) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
-    )
-}
-
 // ---------------- name input (new / rename / compress) ----------------
 
 @Composable
@@ -691,11 +639,11 @@ internal fun ArchiveSheet(entry: ExplorerEntry, onExtractHere: () -> Unit, onExt
             }
             Spacer(Modifier.height(12.dp))
             if (FileKinds.isExtractable(entry.name)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onExtractHere, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onExtractHere, modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Outlined.Unarchive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.common.extractHere)
                     }
-                    OutlinedButton(onClick = onExtractTo, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text(L.files.explorerDialogs.extractTo) }
+                    OutlinedButton(onClick = onExtractTo, modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(12.dp)) { Text(L.files.explorerDialogs.extractTo) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -734,15 +682,17 @@ internal fun ViewOptionsSheet(settings: ExplorerSettings, onChange: ((ExplorerSe
                     FilterChip(selected = settings.sortBy == s, onClick = { onChange { it.copy(sortBy = s) } }, label = { Text(s.label) })
                 }
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                SegmentedButton(selected = !settings.descending, onClick = { onChange { it.copy(descending = false) } }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(L.files.explorerDialogs.ascending) }
-                SegmentedButton(selected = settings.descending, onClick = { onChange { it.copy(descending = true) } }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(L.files.explorerDialogs.descending) }
-            }
+            AdaptiveSegmentedRow(
+                labels = listOf(L.files.explorerDialogs.ascending, L.files.explorerDialogs.descending),
+                selectedIndex = if (settings.descending) 1 else 0,
+                modifier = Modifier.padding(top = 4.dp)
+            ) { index -> onChange { it.copy(descending = index == 1) } }
             Text(L.files.explorerDialogs.layout, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(selected = !settings.grid, onClick = { onChange { it.copy(grid = false) } }, shape = SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Outlined.ViewList, null, Modifier.size(18.dp)) }) { Text(L.common.list) }
-                SegmentedButton(selected = settings.grid, onClick = { onChange { it.copy(grid = true) } }, shape = SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Outlined.GridView, null, Modifier.size(18.dp)) }) { Text(L.files.explorerDialogs.grid) }
-            }
+            AdaptiveSegmentedRow(
+                labels = listOf(L.common.list, L.files.explorerDialogs.grid),
+                selectedIndex = if (settings.grid) 1 else 0,
+                icons = listOf(Icons.Outlined.ViewList, Icons.Outlined.GridView)
+            ) { index -> onChange { it.copy(grid = index == 1) } }
             SwitchRow(L.files.explorerDialogs.foldersFirst, settings.foldersFirst) { v -> onChange { it.copy(foldersFirst = v) } }
             SwitchRow(L.files.explorerDialogs.showHiddenFiles, settings.showHidden, L.files.explorerDialogs.namesStartingWithADotLike) { v -> onChange { it.copy(showHidden = v) } }
             SwitchRow(L.files.explorerDialogs.imageThumbnails, settings.thumbnails) { v -> onChange { it.copy(thumbnails = v) } }

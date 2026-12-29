@@ -10,6 +10,7 @@ val releaseConfig = ReleaseConfig(project)
 val versionFile = releaseConfig.versionFile
 val isBetaBuild = releaseConfig.isBeta
 val isAlphaBuild = releaseConfig.isAlpha
+val analyticsCandidate = !isAlphaBuild && releaseConfig.appId("release") == ReleaseConfig.STABLE_APP_ID
 
 // The IDE bridge (Go) reports the same version as the app: its build embeds a copy of version.json, refreshed here on
 // every Gradle build so the two can never differ and nobody has to remember it (it picks the newer release the same way).
@@ -295,6 +296,7 @@ dependencies {
   implementation(project(":i18n-core"))
   implementation(project(":chat-models"))
   implementation(project(":chat-engine"))
+  implementation(project(":analytics-core"))
   implementation(project(":pet-engine"))
 
   // Navigation
@@ -716,7 +718,9 @@ abstract class GenerateSettingsIndexTask : DefaultTask() {
 
     @get:Input abstract val guideVersion: Property<String>
     @get:Input abstract val alphaChannel: Property<Boolean>
+    @get:Input abstract val analytics: Property<Boolean>
     @get:OutputDirectory abstract val guideAssets: DirectoryProperty
+    @get:OutputDirectory abstract val debugGuideAssets: DirectoryProperty
 
     private class Row(val id: String, val section: String, val title: String, val hint: String?, val keywords: String, val page: String?, val jarvis: String?)
 
@@ -837,11 +841,13 @@ abstract class GenerateSettingsIndexTask : DefaultTask() {
         val dir = outputDir.get().asFile.resolve("ai/antigem/ui/settings/search")
         dir.mkdirs()
         dir.resolve("GeneratedSettingsIndex.kt").writeText(out.toString())
-        GuideWriter.write(
-            guideAssets.get().asFile, guideVersion.get(), alphaChannel.get(),
+        fun guide(assets: DirectoryProperty, hasAnalytics: Boolean) = GuideWriter.write(
+            assets.get().asFile, guideVersion.get(), alphaChannel.get(), hasAnalytics,
             englishJson.get().asFile, guideNotes.get().asFile, sources.files,
             list.map { GuideWriter.Row(it.section, it.page, it.title, it.hint, it.keywords) }
         )
+        guide(guideAssets, analytics.get())
+        guide(debugGuideAssets, !alphaChannel.get())
         logger.info("Settings search index: ${list.size} rows")
     }
 }
@@ -853,6 +859,8 @@ val generateSettingsIndex = tasks.register<GenerateSettingsIndexTask>("generateS
     guideNotes.set(layout.projectDirectory.file("src/main/guide/app.md"))
     guideVersion.set("${releaseConfig.versionName} (${releaseConfig.channel}, build ${releaseConfig.versionCode})")
     alphaChannel.set(isAlphaBuild)
+    analytics.set(analyticsCandidate)
+    debugGuideAssets.set(layout.buildDirectory.dir("generated/settingsIndex/debugAssets"))
     guideAssets.set(layout.buildDirectory.dir("generated/settingsIndex/assets"))
 }
 
@@ -969,7 +977,8 @@ androidComponents {
     onVariants { variant ->
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateChangelog, GenerateChangelogTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::outputDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::guideAssets)
+        variant.sources.assets?.addGeneratedSourceDirectory(generateSettingsIndex,
+            if (variant.buildType == "debug") GenerateSettingsIndexTask::debugGuideAssets else GenerateSettingsIndexTask::guideAssets)
 
         val buildType = variant.buildType ?: "release"
         variant.applicationId.set(releaseConfig.appId(buildType))

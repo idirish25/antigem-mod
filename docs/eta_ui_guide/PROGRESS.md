@@ -35,12 +35,208 @@
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
+## 2026-12-28 · Android full-screen image viewers
+
+- Compared Mangi-11/Eta `0fbbd4b` (GPL-3.0), `AgentAppShell.kt`, `TopBarBackdrop.kt` and `AgentModelPicker.kt`. Chat and Mini Apps reuse AntiGem’s balanced chat header, circular actions and dialog-local backdrop. Video uses the solid fallback. Chat keeps Download and Reset Zoom, Mini Apps keeps Share. Tap a chat image to hide or restore the controls.
+- [#494](https://github.com/antigem/antigem/issues/494) uses a display-independent Coil request for both viewers. Smaller raster images retain their original detail. The longest edge is limited to 2560 px, or 1920 px on the economical path. Chat previews are unchanged.
+- Compilation and phone review pending. Compare fine text on the reported 1344 × 756 JPEG, large photos, and swiping between photos and video. Check title alignment while zooming, cutouts, TalkBack, light and dark themes, glass on and off, and Download and Share.
+
+## 2026-12-27 · Android privacy choice
+
+- Upgrade prompt follow-up. Compared the dialog in Mangi-11/Eta `0fbbd4b` (GPL-3.0), `ui/screens/settings/SettingsScreen.kt:393–411`. AntiGem keeps the full-screen notice open on Back and outside taps until **I agree** or **No thanks** is selected. Existing choices and Welcome navigation stay intact. Added Android Back tests for both choices and a restart case for unanswered prompts. Execution pending.
+- Compared Mangi-11/Eta `0fbbd4b` (GPL-3.0), `ui/components/SpeechControls.kt` and `ui/screens/settings/SettingsScreen.kt`. AntiGem reuses its primary glass capsule, readable secondary action and grouped Settings rows. The empty decline request is explained beside the buttons. Both choices keep full app access.
+- Officially signed stable and beta releases present an unnumbered page after Welcome and use the existing notice queue for upgrades. The five numbered setup pages and their saved names stay intact. **Settings → Privacy & analytics** is local to this installation. See [rollout](../telemetry/PLAN.md).
+- Debug previews save locally and show an offline notice instead of the decline disclosure. Alpha and differently signed releases omit the workflow. This follow-up is pending compilation and tests.
+- Before this follow-up, release Kotlin compilation and 10 analytics tests passed with `-Pnetcap=bundle`. Phone review pending. Check the disclosure and both actions with large text, a short screen, translations and TalkBack. Try Back, resume, offline deletion, failed saves, settings search and a change of connection mode.
+
+## 2026-12-27 · 8.5 and 8.7 · Termux package mirrors
+
+- Compared the search, group filter and lazy rows in Mangi-11/Eta `0fbbd4b`, `ui/components/AgentModelPicker.kt`. AntiGem uses an anchored region menu beside search, radio rows and an explicit action in a shared sheet. The optional speed test uses only the current list. Availability, sampled speed and the selected source are distinct.
+- **Choose your tools** and the retry screen stage the choice. **Settings → Terminal** groups **Change package mirror** with **Update Linux system**. The local bridge reads the installed catalog and lets Termux refresh its sources. The normal setup path remains unchanged without a selection.
+- Pending compilation, automated tests and device review. Check narrow and large text, RTL, TalkBack, metered consent, cancellation, retry with tools preserved, refresh failure, and local versus remote or chroot visibility.
+
+## 2026-12-27 · Android voice, accessibility and Settings fixes
+
+- Compared Mangi-11/Eta `0fbbd4b`, `ui/components/chat/AgentChatInputBar.kt` for dictation cancellation. AntiGem keeps its live draft on recognizer failure and releases the microphone. Explicit cancellation still restores the previous draft. Composer layout and motion are unchanged.
+- The foreground update dialog exposes the existing terminal transcript and status to TalkBack. Jarvis uses its current headset switch for double-tap wake. Virtual screen reports shared sleep when the trusted request fails. Opening Antigravity MCP settings reads state without requesting a reconnect.
+- Compilation, automated tests and phone review remain pending. Cover microphone errors and pause/resume, Bluetooth media buttons, TalkBack after minimizing and restoring an update, display sleep, and disabling a command during MCP sign-in.
+
+## 2026-12-25 · Android menu expansion and refresh feedback
+
+- Compared the pinned Eta `AgentModelPicker.kt` popup. AntiGem keeps its search field, compact toolbar, TalkBack target and agent accent. All six agent model pickers share the same minimum refresh feedback. Codex tracks the list and plan limits together, and Local now observes its model loading state. Project, folder, Claude context and cloud controls also acknowledge refresh taps. Phone review pending with fast responses, slow limits and the keyboard open.
+- Compared the Miuix `GlassTransformPopup` in Mangi-11/Eta `0fbbd4b`, `ui/components/AgentModelPicker.kt`. **Menu expansion** keeps the saved `menu_motion` value for the full transform. Android opts into a 150 ms opening and 100 ms closing fade with uniform scale when expansion is off or unavailable. This uses the existing panel layer and skips the duplicate source glyph. Desktop keeps its previous preference behavior. The running command list stays immediate.
+- Settings refresh buttons acknowledge taps for at least 450 ms and follow longer checks. Android animation scale zero uses a static hourglass and immediate menus. Claude CLI exposes its existing check state so the last result stays readable during a refresh.
+- Pending compilation and device review. Compare **Try menu** with expansion on and off at 1× and 0×, including a device without runtime shaders. Check rapid dismissal, focus return and offline, fast and slow refreshes in Languages, Shizuku and Claude CLI.
+
+## 2026-12-25 · Settings choices and expansion
+
+- Compared Mangi-11/Eta `0fbbd4b`, `ui/components/chat/AgentChatInputBar.kt`. Adapted its queue fade and vertical expansion to open below a fixed Settings heading. AI replies, Global Context, STEM instructions, EGM command preview and status details share this transition. Language names and shared choice labels use the input border’s 180 ms color timing. Choice grids reserve checkmark space.
+- AI replies and Explorer sort and layout share equal-height segments with full-width radio rows when labels need more than two lines. Archive extraction, PC actions and Codex paging also match paired button heights. Compilation and phone review remain pending, including English and Simplified Chinese, large text, narrow widths, rapid switching with the keyboard open and disabled animations.
+
+## 2026-12-24 · 8.7 · Terminal startup commands
+
+- Compared the pinned Eta `ui/components/SettingsTextField.kt` single-line editor (Mangi-11/Eta, `0fbbd4b`). AntiGem keeps the shared Settings card, terminal destination, single-line command draft, per-command switch and discard confirmation. Visiting this page never launches a command.
+- Each entry has a numeric Start after (seconds) field and a timing summary. Delays share the first visible launch as their starting point. Existing entries default to three seconds. Zero requests an immediate tab. SSH restores marked tmux tabs without replay. Compilation, unit tests and phone review of launch timing, SSH, chroot, keyboard and navigation remain pending.
+
+## 2026-12-24 · 8.8–8.9 · Environment variables and MCP
+
+- Extended the saved-variable picker to SSE and HTTP headers and Antigravity’s Raw JSON. The dialog uses a single-line header name, quick choices and the shared switch. It identifies the destination host and requires confirmation for replacement. Private entries remain disabled. Header and JSON regression tests added, execution and phone review pending.
+- Add variable and Edit variable now open Scope in the dialog’s own window, following the existing Settings diagram picker. Phone review of popup placement with the keyboard open is pending.
+- Compared the pinned Eta `ui/components/SettingsTextField.kt` secret field (Mangi-11/Eta, `0fbbd4b`). AntiGem uses the shared Settings cards, scope choice and switch, with a secure dialog and a blank replacement field for saved private values. The MCP picker shows names by scope and explains unavailable entries without loading their secrets.
+- Settings → Agents → Environment variables covers the phone’s Termux and Ubuntu chroot sessions. Local command editors copy ordinary values into their existing forms. Check private entries, duplicate names, Back, search, scope changes and large type on a phone. Compilation and test execution pending.
+
 ## 2026-12-22 · 8.8 · Global context variables
 
 - Compared the pinned Eta `ui/components/SettingsTextField.kt` draft and selection handling. AntiGem keeps its Material dialog and uses selection-aware fields for insertion in the title and instructions. The picker reuses the shared Settings switch and variable editor. Draft preview uses the entry formatter and expands script output only after a separate explicit action.
 - Source changes only. Compilation and phone review remain pending, including selection replacement, keyboard focus, nested cancellation and script failures.
 
 ## Phase log
+
+### 2026-12-28 · Phase 4 · Grid by default in Android chat
+
+- Restored the single horizontal scroll from Mangi-11/Eta’s [MarkdownContent.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/markdown/MarkdownContent.kt#L672-L792) (GPLv3). Every column uses the same 72–260 dp limits. The first column scrolls away with its header. Wide tables open in Grid and still offer Cards for three or more columns.
+- Updated the [Android guide](../../app/src/main/guide/app.md#read-a-wide-table-in-chat), `ChatTableLayoutTest` and `ChatTableUiTest`. Compilation, test execution and phone review remain pending.
+
+### 2026-12-28 · Phase 4 · Wide tables in Android chat
+
+- Compared Mangi-11/Eta [MarkdownContent.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/markdown/MarkdownContent.kt#L672-L792), [AgentWorkProcess.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentWorkProcess.kt#L498-L544) and the local pinned `AgentChatInputBar.kt` (GPLv3). Retained the 72–260 dp grid widths, 12 dp corners, single horizontal scroll and top-aligned disclosure motion. AntiGem adds compact row cards and a pinned identifier for the wide grids in [#495](https://github.com/antigem/antigem/issues/495).
+- Android chat checks styled cell widths, including inline placeholders. Two-column and fitting tables use Grid. Overflowing tables with three or more columns offer Cards and Grid. Cards show the first value and up to three fields. The double arrow opens all fields and all rows together. Tables longer than five rows also have a separate row control. Manual choices follow the table across streaming updates. The [Android guide](../../app/src/main/guide/app.md#read-a-wide-table-in-chat) describes the controls.
+- Chat selection uses the original cell order. Select all includes folded data, and selection hit targets and handles respect clipped columns. The shared parser, desktop renderer, exports, agent protocols and connection modes are unchanged.
+- Source review only. Added `ChatTableLayoutTest` and `ChatTableUiTest`. Compilation, test execution and phone review remain pending. Check narrow and floating windows, RTL with enlarged type, TalkBack, disabled motion, grid links and selection, streaming, rapid toggles, and a long ten-column table on an older phone.
+
+### 2026-12-28 · Phase 2 · Dropdown shadows
+
+- Compared the anchored popup in Mangi-11’s [Eta model picker at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L338-L465) (GPLv3). AntiGem keeps the anchor, sizing, motion and focus rules. Solid menus replace the outer shadow with a 0.5 dp edge or keep their existing border. Glass menus keep their stroke and pass no shadow.
+- Android and desktop share zero shadow elevation for Material dropdowns. The same treatment covers slash commands, file and browser suggestions, the pet menu and native Android popup menus. Sheets, dialogs and floating buttons retain their styling.
+- Source review only. The reported jitter on an older phone remains unconfirmed. Compare opening and scrolling **Try menu** and the model picker with glass unavailable, then check the glass edge on a supported phone.
+
+### 2026-12-28 · Phase 8 · Settings previews and small windows
+
+- **Reference and adaptations.** Compared Mangi-11’s [Eta at 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui) (GPLv3). Used the local `AgentModelPicker.kt`, `AgentChatInputBar.kt` and `ConversationPanePanel.kt`, plus the same revision’s `AgentAppShell.kt`, `TopBarBackdrop.kt`, `GlassBackdrop.kt`, `AgentChatBody.kt`, Settings and appearance screens. AntiGem keeps the home grid, collapsing header, its project and agent controls, taller composer and actual caller history. The compact header also applies in short landscape windows.
+- **Shared controls.** `SettingsChoices`, `SettingsCards` and `SettingsForm` let titles, values, actions and specimens wrap. Selectors reserve the checkmark and allow measured two-line choices. Numeric steps have named adjustment buttons. Switches and checkboxes share the row action. Reorder bounds follow measured centers. Settings search keeps the last complete query while matching, disables stale actions and reserves the inline switch space.
+- **Appearance and chat.** The type control sits above a single naturally sized sample, with drag clearance and separate commit rules for App and Chat. The editor, terminal and wallpaper samples use their own palettes, type and controls. Pet trials use the local simulation and fit baked pack bounds. `ChatLayoutPreviews`, `MessagePreviews` and the navigation trials share the real header layout, drawer title and marker, work summary, reply metrics, page capacity, grip and position rules. Only the preview has synthetic content. Switching the preview format in Math & diagrams leaves library settings untouched. The full renderer stays in Syntax & examples.
+- **Other destinations.** Updated silent alert examples, widget and launcher excerpts, Jarvis display and sending examples, Teams and Jarvis history, visible file-picker roots and checkpoint scope. Removed the decorative Teams directory example. Narrow forms, dialogs, account and provider lists, setup output, recovery actions, diagnostic values and release badges have layout or accessibility fixes. Retain permission prompts and explicit operations at their original controls. Saved chats and memories compose visible records and keep searches separate from host changes.
+- **Behavior to review.** Jarvis quick settings now use the same 2–30 second follow-up range as the full page. Open App plugins to list installed items. Explicit Refresh still reconciles the running host and checks all sources. The checkpoint sheet owns Undo while showing progress. Settings search distinguishes a successful switch write from a missing setter, and reuses the window’s TalkBack state. The [built-in guide](../../app/src/main/guide/app.md) covers the bottom-bar trial, preview format and keyboard or TalkBack cropping.
+- **Ownership.** See the [Settings ledger](../multiplatform_guide/SETTINGS.md#android-settings-presentation--28-december-2026). Page IDs, parents, owners, permissions and connection modes are unchanged. `STEM_RENDERING/settings.stemRendering.previewFormat` is local to the visit. Existing search hits retain their targets and prerequisites.
+- **Evidence.** Source review only. No compilation, generation, builds, automated checks, installs, app runs or emulator use. The [8.alpha phone review](08-settings/alpha.md#future-phone-review), [navigation cases](08-settings/navigation.md#return-cases) and [acceptance](08-settings/acceptance.md) remain pending. Prioritize narrow floating and landscape windows, large text and RTL, TalkBack focus after search and moves, keyboard-open lists, glass fallback, the largest pack and pill scales, fade thresholds, and return from a host or permission change.
+
+### 2026-12-27 · 8.6 · Connect to PC touch input
+
+Compared Mangi-11’s [Eta switch row at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/mcp/McpServerDetailScreen.kt#L699-L737) (GPLv3). AntiGem now handles taps on the label and switch through one toggleable row. The row keeps a single TalkBack action and the existing confirmation when a PC is in use. Compilation and phone review pending.
+
+### 2026-12-27 · 8.4 · Chat notification sound
+
+Added a searchable **Notification sound** switch in the existing Presentation card in Notifications & alerts. It follows the master switch, defaults on and is stored with this phone’s chat alerts. The synthetic preview stays silent. The in-app player uses the notification audio stream for fresh banners only. Android handles background alerts through the chat channels. Updates and handoffs stay silent. The bundled original chime was generated with Sound and trimmed to 0.67 seconds.
+
+Compilation, tests and phone review pending for sound. Check a fresh install, an upgrade with a muted or customized channel, notification volume, Do Not Disturb, a pending request across a background transition, the same chat on screen and an alert from a different chat. Test mute persistence after restart and independent vibration settings.
+
+### 2026-12-27 · Phase 6 · Codex subagents in history
+
+Compared [Eta’s ConversationPanePanel.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPanePanel.kt#L397-L419) by Mangi-11 (GPLv3) with AntiGem’s keyed session rows. Kept the drawer, project grouping, indentation and count control. The Codex backend now combines thread metadata, explicit spawn events and saved turn items. The existing tool link opens an identified child. A hidden Teams or Jarvis parent keeps its descendants out of ordinary chat history.
+
+Added synthetic cases for both payload shapes, nested rows, delayed indexing, duplicate events, hidden parents, archive and deletion. Before the sound change, all four Codex subagent cases passed. The Android run passed 719 tests, with two OpenCode skips and nine Codex cases excluded due to missing recordings. The targeted desktop Codex and sidebar run passed 23 tests. Codex and hub Go packages passed 30 tests with two opt-in live skips. Device review pending. Check a new parent with two live workers, an older parent after restart, grouped and filtered history, a child’s own child and Back after opening a tool link.
+
+### 2026-12-27 · Phases 4, 5 and 8.8 · Chat delivery and agent controls
+
+Compared [Mangi-11’s Eta at 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95) (GPLv3), `AgentChatInputBar.kt:395–445,511–575`, `AgentChatBody.kt:1074–1077`, `ChatStatsPopover.kt:244–300`, `ContextCompactionSheet.kt` and `SettingsScreen.kt:418–445`. AntiGem retains its taller editor, separate Stop, queue controls, project and agent choices, native text state and windowed history. Decorated input fields now pass the available width to the editable content. Git Push has one target for its icon and commit count.
+
+The Android chat shows accepted prompts during preparation, reconciles them by client ID and separates silent AGY refresh from a failed read. Codex compaction uses a live marker until completion. Image reads share the foldable tool attachment path. The six agents share Context and Prompt cache controls in chips and sliders. Global AGY Turbo offers an explicit MCP grant for the selected host. Browser sign-in links are issued on demand and dispatched once.
+
+Automated results are recorded above with Codex subagents. Phone review pending. Exercise immediate Stop, queued follow-ups, history replay, task switching, context after compaction, cursor position and selection at multiple scales, and the badge in a narrow drawer. Check AGY permission readback and first browser launch on a phone with the updated bridge. Preserve the earlier outstanding checks.
+
+### 2026-12-25 · Sidebar agent filter colors
+
+AntiGem’s direct filters reuse the existing agent logos, following the untinted brand images in Mangi-11’s pinned Eta [AgentModelPicker](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L914-L923) (GPLv3). The row and Settings preview share a switch that defaults to monochrome. Selection, scrolling, chat markers and the All chats menu keep their existing behavior. Compilation and phone review pending.
+
+### 2026-12-25 · Independent agent icon colors
+
+Compared Mangi-11’s pinned Eta [brand logos](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L914-L935) and [conversation panel](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPanePanel.kt) (GPLv3). AntiGem retains its own trailing chat markers, badge row and compact menu. Sidebar chat colors and full-row colors have separate switches and share their renderers with Settings previews. Existing picker preferences and legacy color markers carry over. The compact picker stays in color. Filter controls are unchanged.
+
+Source only. Compilation and phone review pending. Check both switches independently, including hiding and restoring sidebar icons and changing picker layouts.
+
+### 2026-12-24 · New chat agent picker and steady footer
+
+Compared Mangi-11’s pinned Eta [footer](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L1145-L1180) and [selectable Settings previews](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt#L387-L435) (GPLv3). AntiGem keeps the compact picker and taller editor. The optional icon row defaults to monochrome logos, circles and selection rings. Status dots retain their meaning. The Settings examples use the compact label and the full icon row with synthetic agents and no chat callbacks.
+
+The new chat footer reserves a chip row while enabled and derives spacing directly from the same setting. New popup anchors can register without changing the editor gap. Local and DeepSeek Harness controls follow the same conversation snapshot as the other agents. Badge labels use a consistent weight to avoid wrapping changes on selection.
+
+Source only. Added a Compose case for switching while controls are unavailable. Compilation, automated tests and phone review pending. Compare both icon colors and both picker layouts, switch repeatedly with chips on and off, and check the centered greeting, draft, keyboard and long agent names in each window.
+
+### 2026-12-24 · Settings button wrapping
+
+Compared Mangi-11’s pinned Eta [image settings actions](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/imagegen/ImageGenSettingsScreen.kt#L562-L585) (GPLv3). Eta gives two buttons equal widths. AntiGem uses the wrapping layout from Android automation for Settings actions with different label lengths. Each button can use the full line before its own text wraps.
+
+The reported Russian screenshot matches the earlier single-row Accessibility service layout. Added Compose cases for those labels at enlarged text size and for two short actions. Compilation, tests and phone review remain pending.
+
+### 2026-12-24 · Sidebar icon weight
+
+Compared Mangi-11’s pinned Eta [More button](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L443-L456) and [Settings gear](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L895-L932) (GPLv3). The solid sidebar dock now uses the chat header’s symbol painter and 24 dp icon size for both actions. The 44 dp buttons and 20 dp search close icon retain their sizes. Source only. Phone review pending.
+
+### 2026-12-24 · Optional chat controls and independent sidebar details
+
+Compared Mangi-11’s pinned Eta [chat footer](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L1154-L1175), [input glass](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatInputBar.kt#L364-L385) and [pane colors](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L154-L165) (GPLv3). AntiGem keeps the measured footer fade, taller editor and solid drawer. The optional scrolling pills adapt AntiGem’s earlier ControlChip in ClaudeUiKit.kt before 3831c7b0. They share the sliders menu’s agent options and callbacks.
+
+Both quick rows default off. The direct filters use the existing history source and retain project selection. Session icons are monochrome. Previous short names and icon choices migrate independently of the two new subtitle switches. Settings samples use the chat scheme, real filter and title renderers, chips and a local example of the composer with its solid fallback.
+
+Android source only. Compilation, Settings index generation and tests pending. Added subtitle cases and a Compose chip interaction case. Phone review should cover both windows, switching agents in filtered search, narrow widths, TalkBack, large text, keyboard and attachment changes, context dismissal, disabled effort choices, and scrolling replies behind the chips with effects on and off.
+
+### 2026-12-23 · Read aloud in Teams
+
+Compared Mangi-11’s pinned Eta [reply actions](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/ChatMessageItem.kt#L894-L925) and [speech button](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/SpeechControls.kt#L838-L851) (GPLv3). Teams keeps AntiGem’s play control visible by the timestamp because Copy and reactions appear only after a tap. The work summary can wrap below the controls. Group, team and side chats share the regular chat player and full-screen reader.
+
+Source only. Compilation and phone review pending. Check playback from the drawer and Teams, scrolling to older replies, narrow layouts and the work link while playing.
+
+### 2026-12-23 · 8.11 · Storage Analyzer and Recycle bin
+
+Compared [Mangi-11’s pinned Eta Settings groups](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L645-L674) (GPLv3). Data & recovery uses AntiGem’s grouped title-only row to launch the same full-screen tool as Files. The analyzer, map and recovery dialogs use Files controls and theme colors. The Android storage manager remains separate.
+
+The [Files bridge follow-up](../multiplatform_guide/27.md#storage-analyzer--scoped-implementation-23-december-2026) identifies the active host in Places and scopes recovery to that machine. Android debug compilation and six targeted unit tests passed. Go storage and handler tests passed, including three focused race runs. Device review remains pending. Exercise rapid location changes, interruption during a large scan, denied storage permission, SD card removal, restore conflicts, unsaved editor buffers and package previews.
+
+### 2026-12-23 · Empty sidebar titles
+
+Compared [Eta’s conversation title fallback](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPanePanel.kt#L1357-L1366) by Mangi-11 (GPLv3). AntiGem displays **No title** for blank titles in history and advanced search. Nested rows still prefer a supplied role. Stored titles stay unchanged. Source only.
+
+### 2026-12-23 · Sidebar options icon
+
+Compared [Eta’s dock buttons](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L876-L933) by Mangi-11 (GPLv3). AntiGem now uses vertical dots for Options beside Settings, keeping the 24 dp icon and 44 dp button. Source only.
+
+### 2026-12-23 · Returning from a pinned chat
+
+Compared the separate conversation selection and pin callbacks in Mangi-11’s pinned [Eta AgentAppShell](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L210-L222) (GPLv3). AntiGem keeps a return point for the main window’s Chat tab. Switching between pinned chats leaves the last regular conversation, its agent, unsent draft and conversation history available. Tapping Chat restores that state within the Chat pane or starts a draft if the previous chat is unavailable. The tab indicator uses the same conversation and agent match as navigation.
+
+Added BottomChatTabsTest. Compilation, automated tests and phone review pending. Exercise Chat → pin A → pin B → Chat, an unsent draft, a pin from Files, a delayed agent response, unpinning and Back.
+
+### 2026-12-23 · Bottom bar chat shortcuts
+
+The sidebar long-press menu and chat header now offer **Unpin from bottom navigation bar** beside **Change bottom bar icon** for a matching shortcut. AntiGem keeps this action separate from Eta’s sidebar pin toggle. Both menus use the same saved shortcut removal as Settings. Phone review should include a chat pinned in both places and a shortcut with a custom picture.
+
+Compared the pinned [Eta conversation actions](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPanePanel.kt#L1448-L1476), [composer](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatInputBar.kt) and [Settings groups](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L645-L674) by Mangi-11 (GPLv3). AntiGem adds a separate bookmark action alongside Pin to top in both chat menus. Individual chats use the existing 25 dp tab icons, scroll track and drag gesture. Settings shares the page order controls and keeps three pages available independently of the chat shortcuts. The icon picker follows the navigation pill picker and supports square picture thumbnails.
+
+Source only. Compilation, tests and phone review pending. Check both menus, regular Chat, a shortcut from Browser and Files, an already open conversation, Back, restart, picture changes, TalkBack, removal and reordering with Network hidden.
+
+### 2026-12-23 · Sidebar, attachments and Settings previews
+
+Compared Mangi-11’s pinned Eta [ConversationPaneChrome](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L876-L933), [AgentChatFileAttachments](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatFileAttachments.kt#L191-L307), [AdaptiveTopAppBar](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AdaptiveTopAppBar.kt) and [AppearanceSettingsScreen](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt#L388-L451) (GPLv3). For [#441](https://github.com/antigem/antigem/issues/441), AntiGem keeps its solid drawer dock and uses 24 dp Material icons for More and Settings. The composer popup fits its four labels and shares the same actions with the small-window sheet. Send, Stop and the agent controls are unchanged.
+
+The Settings header covers rows under the expanded title even on reverse scroll. The right edge preview opens in place, and the grip crops a full circle for Half-moon in both the sample and the real switcher. The position trial shares the synthetic chat. Text size and Custom fonts share samples, Sidebar uses the drawer title renderer, and Chat links keeps the chosen destination visible at narrow widths.
+
+Linux integrations use the current runtime selection immediately. Terminal, Termux:API and Pets retain readings across child visits. Linux desktop keeps status per active runtime and Device access can show the mode picker before Android returns permission status. Root checks and dispatcher writes still wait for a settled visit. Wallpaper loading is unchanged.
+
+Source only. Compilation, automated checks and phone review pending. Exercise both attachment layouts, reverse scroll on Text size, Half-moon against Compact pill with and without glass, and repeated Back trips through Terminal, Linux desktop and Termux:API. Check a runtime change, missing prerequisites, search jumps, RTL, TalkBack and a narrow window.
+
+### 2026-12-23 · Phase 4 · Command exits in chat
+
+Compared terminal exits and group failure counts in Mangi-11’s pinned [Eta AgentToolActivity](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentToolActivity.kt#L150-L399) (GPLv3). AntiGem keeps the exact exit badge, output preview and full output. Cards use the normal tool icon and an amber badge for intermediate shell exits and standalone no-match checks. The pill counts them separately in its usual secondary text. A later successful step or reply gives context without claiming a retry. Tool errors and unresolved final exits retain the warning.
+
+Source only. Compilation, automated tests and phone review remain pending. Compare live and completed replies with grouping on and off, a search with no matches, a corrected command, a final failed command and an MCP error. Expand the cards and inspect long output in both themes.
+
+### 2026-12-23 · Battery & background
+
+Compared grouped controls and permission refresh in [Eta SettingsScreen](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt) and failure presentation in [AgentWorkProcess](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentWorkProcess.kt) by Mangi-11 (GPLv3). AntiGem keeps its home card dimensions, search tags, shared sliders, existing error panel and both window hosts. The new home page separates display requests, CPU timeouts, Android battery access and child process controls. The top-level SettingsSection entry uses the existing GuideWriter root rule. Read Aloud and Teams use the same work state as the screen-on explanation.
+
+Android debug Kotlin compilation, Settings index generation and desktop Kotlin compilation passed on Linux with JDK 21. The six WorkPowerPolicy tests passed on both targets. The full Android run had 630 passes, nine failures in CodexTranscriptTest and two OpenCodeTranscriptTest skips due to missing recordings, as previously [documented for Codex](../background_processes/verification.md). A focused rerun of power, chat, components, navigation, Settings, audio, Teams and Jarvis passed 237/237. The shared Markdown parser test now supplies its own size bound without importing Android clipboard code. The desktop suite passed 392/392 including the Go fixtures.
+
+Phone review pending. Check main and floating windows, muted chat alerts, waiting approvals, parallel work, pause and replay, manual expiry and reacquisition, both long-duration confirmations, permission return and cancellation, Settings search, TalkBack and narrow layouts. Compare a screen-off run and an app switch on OriginOS with the bridge timestamps and the phone’s battery policy recorded.
 
 ### 2026-12-22 · Bottom bar colors across pages
 
@@ -1779,3 +1975,17 @@ Source changes only. No build, generated index, tests, installation or device ch
 ### 2026-12-22 · 8.alpha · Pet preview actions
 
 Compared the grouped appearance choices in Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt) (GPLv3). AntiGem uses wrapping action chips under the pet preview, with a separate group for imported states. Each tap starts a fresh local demo and requests the stage even if it has scrolled offscreen. Source changes only. Device review remains pending.
+
+### 2026-12-25 · Agent updates (8.8 and 8.11)
+
+Automatic agent checks now default to on every 30 days. Saved schedules and opt-outs take precedence. The first check still waits at least two minutes after launch, and installation requires confirmation.
+
+Added a title-only shortcut beside agent selection using the shared directory row and the Updates icon from About & help. Opening from Agents puts the agent controls first on the existing Updates page and preserves caller history.
+
+Added per-environment opt-in checks in Updates and separated checking from installation on the five CLI pages. Reviewed Mangi-11/Eta at 0fbbd4b0b1a3559815bbc3f2cb830db529775e95, ui/components/AgentModelPicker.kt, for full-row selection. Used AntiGem’s Settings cards, checkbox semantics, existing job output and Material confirmation dialog. Termux package repair and DeepSeek repair remain explicit actions. Compilation and device review pending, including a server switch, offline checks, batch progress and dismissal.
+
+### 2026-12-25 · Beta channel controls (8.11)
+
+Moved Always get beta updates below Get beta updates in the existing Updates card. Kept AntiGem’s grouped switch rows and confirmation dialogs. Active permanent choices migrate independently of Developer options. Both opt-ins check for updates after confirmation. Outside taps leave the confirmation and offer open. Compilation and device review remain pending.
+
+Both beta opt-in dialogs now explain the mandatory update rule for installed betas. The update dialog explains the requirement separately from the critical release label. Stable installs keep optional updates unless the published critical or minimum version policy applies. Added policy tests. Compilation, tests and device review of this follow-up remain pending.

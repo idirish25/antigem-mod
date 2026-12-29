@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings.terminal
 
+import ai.antigem.data.local.TerminalShell
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.*
@@ -15,20 +16,31 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import ai.antigem.ui.settings.connections.runtimeName
 import ai.antigem.ui.settings.search.searchDependency
 import ai.antigem.data.local.chroot.ChrootManager
 import androidx.compose.ui.text.font.FontWeight
+
+/** Non-secret readings shared across visits within one Settings window. */
+internal class TerminalSettingsState {
+    var destination by mutableStateOf<AuthPreferences.TerminalDestination?>(null)
+    var api by mutableStateOf<TermuxApiAvailability?>(null)
+    var termuxInstalled by mutableStateOf<Boolean?>(null)
+}
 
 /** Owned by the window's RuntimeEditors, indexed by Settings visit. No credentials or
  * pasted properties are serialized with the route or the scroll position. */
 internal class TerminalDraft {
     var ssh by mutableStateOf<SshDraft?>(null)
     var keys by mutableStateOf<KeyDraft?>(null)
-    val dirty get() = ssh?.dirty == true || keys?.dirty == true
+    var startup by mutableStateOf<StartupDraft?>(null)
+    val dirty get() = startup?.dirty == true || ssh?.dirty == true || keys?.dirty == true
     val saving get() = ssh?.saving == true || keys?.saving == true
     fun discard() {
+        startup = null
         ssh?.reset()
         keys?.resetDraft()
     }
@@ -37,30 +49,34 @@ internal class TerminalDraft {
 @Composable
 internal fun TerminalPage(
     page: SettingsSection, editor: TerminalDraft, prefs: AuthPreferences,
-    writes: CoroutineScope, toggle: (Boolean) -> Unit, open: (SettingsSection) -> Unit, launch: () -> Unit
+    terminal: TerminalSettingsState, installed: Boolean?, writes: CoroutineScope,
+    toggle: (Boolean) -> Unit, open: (SettingsSection) -> Unit, launch: () -> Unit
 ) {
     ConnectionColumn {
         when (page) {
             TERMINAL -> {
                 ShellPreview(prefs)
                 ConnectionCard {
-                    TabDestination(prefs)
+                    TabDestination(prefs, terminal.destination)
                     SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.launchTerminalNow, keywords = "open terminal now shell") {
                         Button(launch, Modifier.fillMaxWidth()) { Text(L.settings.dialog.launchTerminalNow) }
                     }
                 }
-                TermuxUpdateAction(prefs)
+                DefaultShells(prefs, writes)
+                TermuxUpdateAction(prefs, terminal, installed)
                 DirectoryLinks(
                     TERMINAL_CONNECTION to Icons.Outlined.Dns,
                     TERMINAL_TEXT to Icons.Outlined.TextFields,
+                    TERMINAL_STARTUP to Icons.Outlined.PlayCircle,
                     TERMINAL_SESSIONS to Icons.Outlined.History,
                     TERMINAL_KEYBOARD to Icons.Outlined.Keyboard,
                     TERMINAL_GESTURES to Icons.Outlined.Swipe,
                     TERMINAL_LINUX to Icons.Outlined.DesktopWindows, open = open
                 )
             }
-            TERMINAL_CONNECTION -> TerminalConnection(editor, prefs, writes, toggle, open)
+            TERMINAL_CONNECTION -> TerminalConnection(editor, prefs, terminal.destination, writes, toggle, open)
             TERMINAL_TEXT -> TextAndCursor(prefs, writes, open)
+            TERMINAL_STARTUP -> StartupCommandsPage(editor, launch) { TabDestination(prefs, terminal.destination) }
             TERMINAL_SESSIONS -> SessionPreferences(prefs, writes)
             TERMINAL_KEYBOARD -> KeyboardPreferences(prefs, writes, open)
             TERMINAL_KEYS -> ExtraKeysEditor(editor, prefs, writes)
@@ -71,32 +87,65 @@ internal fun TerminalPage(
 }
 
 @Composable
-private fun TabDestination(prefs: AuthPreferences) {
-    val useSsh by prefs.useSshTerminal.collectAsState(initial = null)
-    val host by prefs.termuxSshHost.collectAsState(initial = null)
-    val port by prefs.termuxSshPort.collectAsState(initial = null)
-    val user by prefs.termuxSshUser.collectAsState(initial = null)
-    ChrootManager.activePath.collectAsState().value
+private fun DefaultShells(prefs: AuthPreferences, writes: CoroutineScope) {
+    val local by prefs.localTerminalShell.collectAsState(initial = prefs.terminalShellSync(remote = false))
+    val remote by prefs.remoteTerminalShell.collectAsState(initial = prefs.terminalShellSync(remote = true))
+    val options = listOf(
+        TerminalShell.SYSTEM to L.settings.terminal.systemShell,
+        TerminalShell.BASH to "Bash",
+        TerminalShell.ZSH to "Zsh",
+        TerminalShell.FISH to "Fish",
+        TerminalShell.NUSHELL to "Nushell (nu)"
+    )
+    SettingsCardRow {
+        SearchableSetting(SettingsSection.TERMINAL, L.settings.terminal.defaultShell,
+            hint = L.settings.terminal.shellFallback, keywords = "login shell bash zsh fish nushell nu") {
+            SettingsGroupLabel(L.settings.terminal.defaultShell)
+        }
+        SearchableSetting(SettingsSection.TERMINAL, L.settings.terminal.localShell,
+            hint = L.settings.terminal.shellFallback, keywords = "default shell termux ubuntu chroot bash zsh fish nushell nu") {
+            SettingsChoice(L.settings.terminal.localShell, local, options) {
+                writes.launch { prefs.saveTerminalShell(remote = false, shell = it) }
+            }
+        }
+        SettingsRule()
+        SearchableSetting(SettingsSection.TERMINAL, L.settings.terminal.remoteShell,
+            hint = L.settings.terminal.shellFallback, keywords = "default shell ssh server pc tmux bash zsh fish nushell nu") {
+            SettingsChoice(L.settings.terminal.remoteShell, remote, options) {
+                writes.launch { prefs.saveTerminalShell(remote = true, shell = it) }
+            }
+        }
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Hint(L.settings.terminal.shellFallback)
+        }
+    }
+}
+
+@Composable
+private fun TabDestination(prefs: AuthPreferences, destination: AuthPreferences.TerminalDestination?) {
+    val pc = AuthPreferences.pcOverride
     val location = when {
-        useSsh == null -> L.common.loading
-        AuthPreferences.remoteShell || (AuthPreferences.pcOverride == null && useSsh == true) ->
-            if (host == null || user == null || port == null) L.common.loading
-            else L.settings.terminal.ssh(user, host, port)
-        ChrootManager.isActiveNow() -> L.settings.connections.local(ChrootManager.activeInstallNow()?.name ?: L.common.ubuntuChroot)
+        pc?.shellAllowed == true -> L.settings.terminal.ssh(pc.user, pc.host, pc.sshPort)
+        pc == null && destination == null -> L.common.loading
+        pc == null && destination != null && (AuthPreferences.remoteShell || destination.ssh) ->
+            L.settings.terminal.ssh(destination.user, destination.host, destination.port)
+        prefs.isChrootModeSync() && ChrootManager.activePath.homeValue() != null ->
+            L.settings.connections.local(ChrootManager.activeInstallNow()?.name ?: L.common.ubuntuChroot)
         else -> L.settings.connections.local(L.settings.shell.antigem)
     }
     Text(L.settings.terminal.tabs(location), fontWeight = FontWeight.Medium)
 }
 
 @Composable
-private fun TerminalConnection(editor: TerminalDraft, prefs: AuthPreferences, writes: CoroutineScope,
+private fun TerminalConnection(editor: TerminalDraft, prefs: AuthPreferences,
+                               destination: AuthPreferences.TerminalDestination?, writes: CoroutineScope,
                                toggle: (Boolean) -> Unit, open: (SettingsSection) -> Unit) {
     val remote = AuthPreferences.remoteShell
     val managed = remote || AuthPreferences.pcOverride != null
-    val enabled = prefs.useSshTerminal.collectAsState(initial = null).value
+    val enabled = destination?.ssh
     ConnectionCard {
         Text(L.settings.shell.address(L.settings.connections.running, runtimeName()))
-        TabDestination(prefs)
+        TabDestination(prefs, destination)
         Hint(when {
             remote -> L.settings.terminal.overrideSsh
             managed -> L.settings.terminal.pcLocal

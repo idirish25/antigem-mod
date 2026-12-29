@@ -14,13 +14,13 @@
 [![Releases](https://img.shields.io/github/v/release/antigem/antigem?style=flat-square&label=Download)](https://github.com/antigem/antigem/releases)
 [![Total GitHub release downloads](https://img.shields.io/github/downloads/antigem/antigem/total?style=flat-square&label=Downloads&color=blue)](#github-downloads)
 
-[Download](https://github.com/antigem/antigem/releases) · [Website](https://antigem.github.io/) · [Docs & guides](https://antigem.github.io/docs/) · [Changelog](CHANGELOG.md) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [Plugin SDK](extension_docs/README.md) · [Discord](https://discord.gg/pJvvTDTc6G) · [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV) · [Donate](https://buymemomo.com/antigem)
+[Download](https://github.com/antigem/antigem/releases) · [App guide](app-guide/README.md) · [Website](https://antigem.github.io/) · [Docs & guides](https://antigem.github.io/docs/) · [Changelog](CHANGELOG.md) · [Public statistics](https://antigem-analytics.xantosh121.workers.dev/) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [Plugin SDK](extension_docs/README.md) · [Discord](https://discord.gg/pJvvTDTc6G) · [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV) · [Donate](https://buymemomo.com/antigem)
 
 <br>
 
 [![Join the AntiGem Discord](https://img.shields.io/badge/Join%20the%20AntiGem%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/pJvvTDTc6G)
 
-**Get help, share what you build, request features and hear about new releases first.**
+**Get help, share what you build and hear about new releases first.**
 
 <br>
 
@@ -86,7 +86,9 @@ A full tour on a real phone: launch, chats, settings and themes, then Claude Cod
 
 ## What you get
 
-A short tour of everything in the app. Every title opens its full guide on the [website](https://antigem.github.io/docs/). For AI tools, the whole documentation is also one text file: [llms-full.txt](https://antigem.github.io/llms-full.txt) (index: [llms.txt](https://antigem.github.io/llms.txt)).
+**Looking for a setting or trying to do something in AntiGem?** Open the [built-in app guide](app-guide/README.md) or ask `/antigem` in chat. The repository includes the same Markdown the app uses for exact Settings paths, shortcuts and troubleshooting. Choose the guide for your release channel.
+
+Each title below opens a longer guide on the [website](https://antigem.github.io/docs/). AI assistants can also read the website documentation in [llms-full.txt](https://antigem.github.io/llms-full.txt) or browse its [index](https://antigem.github.io/llms.txt).
 
 ### Five coding agents
 
@@ -236,19 +238,21 @@ AntiGem comes in parts that link to each other:
 
 ## Contributing
 
-Issues, ideas and pull requests are welcome. Before you open an issue, read the [issue guide](ISSUE_GUIDE.md). Before you write code, read [CONTRIBUTING.md](CONTRIBUTING.md): every pull request needs an issue that a maintainer approved first. **Translations** go to [AntiGem Languages](https://github.com/antigem/antigem_languages): its README shows how to add or update a language, with or without git. For help, join the [Discord server](https://discord.gg/pJvvTDTc6G) or the [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV?s=cl&p=a&mlu=4&ilr=4).
+While [feature requests are paused](ISSUE_GUIDE.md#feature-requests-are-paused), please open issues only for bugs or very small changes to existing features. Include the exact AntiGem version in every issue. Before you write code, read [CONTRIBUTING.md](CONTRIBUTING.md). Every PR must target `main`, link one open issue and include your own real-device app test. **Translations** go to [AntiGem Languages](https://github.com/antigem/antigem_languages): its README shows how to add or update a language, with or without git. For help, join the [Discord server](https://discord.gg/pJvvTDTc6G) or the [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV?s=cl&p=a&mlu=4&ilr=4).
 
 **Docs and guides:** the user guide lives on the [website](https://antigem.github.io/docs/): how to install and set up AntiGem, every screen and setting, the agents, MCP, plugins, mini apps, how-to guides and troubleshooting. Its source is a separate repository, [antigem/antigem_website](https://github.com/antigem/antigem_website). The docs are new and need improvement: if you figured something out, found a page that's wrong or unclear, or want to add a guide or screenshots, please contribute there (every docs page has an **Edit this page on GitHub** link).
 
 ## Privacy
 
-Versions before **2.0.8-beta.2** used [TelemetryDeck](https://telemetrydeck.com) to count installs and updates (never chats, prompts, code, files, account emails or API keys). From **2.0.8-beta.2** on it is removed: the app has no analytics or tracking at all and sends nothing about you or how you use it.
+TelemetryDeck was removed in **2.0.8-beta.2**. Upcoming official Android beta and stable releases include [optional usage statistics](docs/telemetry/README.md). Debug builds offer a local preview. Alpha and differently signed releases omit the feature. Activity sharing starts off. Both choices give you the full app.
 
-Why? Honestly, you showed up too fast. So many of you installed AntiGem that the monthly limit of the analytics plan was used up within a few days, and the bigger plan costs more than the maintainer's monthly momo budget 🥟. So we stopped counting you and decided to just be happy you're here.
+- **I agree** allows one successful check-in per active UTC day with a private, linkable device ID, app version and platform. Cloudflare processes the connection IP and estimates the country. Analytics excludes chats, code, files, commands and accounts.
+- **No thanks** attempts one empty request for a monthly decline count without a device ID or app details. Cloudflare still handles the connection. Only closed months with 20 or more responses contribute to the [public totals](https://antigem-analytics.xantosh121.workers.dev/).
+- Open **Settings → Privacy & analytics** to stop sharing or delete the device record before uninstalling. Published aggregates and statistical summaries remain. Android 8+ may recognize the same device after a reinstall, but consent is requested again.
 
 ## Support AntiGem
 
-AntiGem is free, open-source, has no ads and no tracking. It runs on tea, late nights, help from kind [contributors](https://github.com/antigem/antigem/graphs/contributors), and an alarming amount of electricity. Agents don't run on air — they run on electricity, and electricity (and momos) run on money.
+AntiGem is free, open-source and ad-free. It runs on tea, late nights, help from kind [contributors](https://github.com/antigem/antigem/graphs/contributors), and an alarming amount of electricity. Agents don't run on air — they run on electricity, and electricity (and momos) run on money.
 
 If AntiGem has saved you some time, rescued you from a laptop-less emergency, or just made coding on your phone feel unfairly cool, you can help restore the maintainer's momo budget:
 
@@ -267,9 +271,9 @@ If AntiGem has saved you some time, rescued you from a laptop-less emergency, or
 
 ### GitHub downloads
 
-[![Total GitHub release downloads over time and APK downloads by version](https://raw.githubusercontent.com/antigem/antigem/download-stats/downloads.svg)](https://github.com/antigem/antigem/releases)
+[![Total GitHub release downloads over time and APK downloads for recent stable and preview releases](https://raw.githubusercontent.com/antigem/antigem/download-stats/downloads.svg)](https://github.com/antigem/antigem/releases)
 
-The total includes all release files. The bars count APK downloads across all builds of each version, including updates and repeat downloads.
+The total includes all release files. The bars show the five newest stable releases and the five newest previews (alpha and beta), newest first. Each section has its own scale. APK counts include all builds, updates and repeat downloads.
 
 ## Disclaimer
 

@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.i18n.L
 import ai.antigem.data.clipboard.SafeClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -15,8 +16,10 @@ import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,6 +27,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+
+/** Reveal a newly started operation once. A return from Search or another page keeps the
+ * reader's offset, including when a long installation is still running. */
+@Composable
+internal fun rememberSetupScroll(run: Long, running: Boolean): ScrollState {
+    val scroll = rememberScrollState()
+    var shown by rememberSaveable { mutableStateOf<Long?>(null) }
+    val search = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target
+    if (running && LocalSettingsReady.current && shown != run) LaunchedEffect(run) {
+        if (search == null) scroll.scrollTo(0)
+        shown = run
+    }
+    return scroll
+}
 
 /** Read-only projection of a manager run. A change of step must not reset the reader's choice. */
 @Composable
@@ -64,8 +81,8 @@ internal fun SetupOutput(
                 }
             }
             if (message != null && !stopping) {
-                Row {
-                    Text(message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     TextButton(onClick = dismiss) { Text(L.common.dismiss) }
                 }
@@ -105,21 +122,24 @@ internal fun InstallationLog(
     var expanded by rememberSaveable(run) { mutableStateOf(false) }
     val scroll = key(run) { rememberScrollState() }
     var follow by rememberSaveable(run) { mutableStateOf(true) }
-    Row(Modifier.fillMaxWidth()) {
+    SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         TextButton(onClick = {
             localVisible = !visible
             setHidden?.invoke(visible)
-        }, modifier = Modifier.weight(1f)) {
+        }) {
             Text(if (visible) L.settings.setup.hideLog else L.settings.setup.viewLog)
         }
         if (visible) TextButton(onClick = { expanded = true }) { Text(L.common.expand) }
     }
+    var body by remember(run) { mutableStateOf<String?>(null) }
     if ((!visible && !expanded) || !LocalSettingsReady.current) return
     val latest by rememberUpdatedState(lines)
-    var body by remember(run) { mutableStateOf("") }
-    LaunchedEffect(run) {
+    LaunchedEffect(run, running) {
+        var first = true
         snapshotFlow { latest }.collect {
-            delay(100)
+            // Throttle bursts, never the initial snapshot or an already completed run.
+            if (!first && running) delay(100)
+            first = false
             val snapshot = latest
             body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 snapshot.takeLast(600).joinToString("\n").takeLast(96_000)
@@ -135,7 +155,9 @@ internal fun InstallationLog(
         if (follow && !scroll.isScrollInProgress && scroll.maxValue != Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
     }
     val reader: @Composable (Modifier) -> Unit = { modifier ->
-        if (body.isEmpty()) Text(L.common.loading) else LogText(body, scroll, modifier)
+        val text = body
+        if (text == null) Spacer(modifier.heightIn(min = 17.dp))
+        else LogText(text.ifBlank { L.components.floatingTerminalInspector.noOutput }, scroll, modifier)
         TextButton(onClick = { follow = !follow }) {
             Text(if (follow) L.settings.setup.pause else L.settings.setup.latest)
         }
@@ -215,17 +237,20 @@ internal fun <T : Any> rememberSetupChoices(vararg defaults: T): androidx.compos
 @Composable
 internal fun SetupDisclosure(title: String, expanded: Boolean, change: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     SettingsCardRow {
-        TextButton(onClick = { change(!expanded) }, modifier = modifier.fillMaxWidth(),
+        TextButton(onClick = { change(!expanded) }, modifier = modifier.fillMaxWidth().semantics {
+            stateDescription = if (expanded) L.components.a11y.expanded else L.components.a11y.collapsed
+        },
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(title, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp)
-            Text(if (expanded) L.common.hide else L.common.show)
+            Text(title, Modifier.weight(1f).padding(end = 8.dp), fontSize = 16.sp, lineHeight = 21.sp)
+            Text(if (expanded) L.common.hide else L.common.show, Modifier.clearAndSetSemantics {})
         }
     }
 }
 
-/** A visit may still be composed behind search, another page, or Android's permission activity. */
+/** A visit may still be composed behind search, another page, or Android's permission activity.
+ * Only passive local reads can start before the transition finishes. */
 @Composable
-internal fun setupForeground(): Boolean {
+internal fun setupForeground(waitForTransition: Boolean = true): Boolean {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) {
         mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
@@ -237,7 +262,7 @@ internal fun setupForeground(): Boolean {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    return LocalSettingsReady.current && resumed
+    return resumed && (if (waitForTransition) LocalSettingsReady.current else LocalSettingsPresented.current)
 }
 
 /** Compact steps keep the selected plan outside the disclosure. Hidden source drafts stay visit-owned. */
@@ -255,14 +280,16 @@ internal fun SetupStep(
     }
     SettingsCardRow {
         Column(Modifier.fillMaxWidth()) {
-            TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth(),
+            TextButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().semantics {
+                stateDescription = if (open) L.components.a11y.expanded else L.components.a11y.collapsed
+            },
                 contentPadding = PaddingValues(16.dp)) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(L.settings.shell.step(number, title), color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 16.sp, lineHeight = 21.sp)
                     if (badge != null) Hint(badge)
                 }
-                Text(if (open) L.common.hide else L.common.show)
+                Text(if (open) L.common.hide else L.common.show, Modifier.clearAndSetSemantics {})
             }
             if (open) holder.SaveableStateProvider("details") {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

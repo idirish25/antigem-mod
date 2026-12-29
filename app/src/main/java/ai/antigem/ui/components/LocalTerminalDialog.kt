@@ -1,6 +1,8 @@
 package ai.antigem.ui.components
 
 import ai.antigem.theme.terminalWallpaper
+import ai.antigem.ui.foundation.UiDropdownMenu
+import ai.antigem.ui.foundation.dropdownOutline
 import android.content.Context
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -55,6 +57,7 @@ import androidx.compose.ui.window.PopupProperties
 import ai.antigem.data.local.ExtraKeySpec
 import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.local.LocalTerminalManager
+import ai.antigem.data.local.LocalTerminalManager.AlternateSession
 import ai.antigem.data.local.TerminalExtraKeys
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.theme.*
@@ -356,6 +359,23 @@ fun LocalTerminalContent(
     val drawerState = rememberTerminalDrawerState()
     // a Boolean, so the drawer's per-frame movement doesn't recompose the whole terminal
     val isDrawerShown by remember(drawerState) { derivedStateOf { drawerState.isShown } }
+    val choosingSession = isVisible && (isDrawerShown || isTabsMenuExpanded)
+    var alternate by remember(choosingSession) { mutableStateOf<AlternateSession?>(null) }
+    LaunchedEffect(choosingSession) {
+        if (choosingSession) alternate = LocalTerminalManager.alternateSession(context)
+    }
+    val alternateLabel = when (alternate) {
+        AlternateSession.LOCAL_TERMUX -> L.components.localTerminal.newLocalTermux
+        AlternateSession.BASH -> L.components.terminalSessionsDrawer.newBashSession
+        null -> null
+    }
+    val onAlternate: (() -> Unit)? = alternate?.let { requested ->
+        {
+            LocalTerminalManager.createAlternateSession(context, requested)
+            isTabsMenuExpanded = false
+            if (drawerState.isShown) drawerState.close()
+        }
+    }
     LaunchedEffect(isVisible) { if (!isVisible) drawerState.snapClosed() }
     androidx.activity.compose.BackHandler(enabled = isVisible && isDrawerShown) { drawerState.close() }
     // TalkBack: the terminal (a native View) is out of reach while the drawer or a panel covers it, or it's hidden
@@ -1049,7 +1069,7 @@ fun LocalTerminalContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = activeTitle,
+                            text = activeSession.tabLabel(activeTitle),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White
@@ -1063,7 +1083,7 @@ fun LocalTerminalContent(
                     }
 
                     // Floating Sessions Dropdown Menu
-                    DropdownMenu(
+                    UiDropdownMenu(
                         expanded = isVisible && isTabsMenuExpanded,
                         onDismissRequest = { isTabsMenuExpanded = false },
                         properties = PopupProperties(
@@ -1071,7 +1091,8 @@ fun LocalTerminalContent(
                             dismissOnClickOutside = true,
                             dismissOnBackPress = true
                         ),
-                        modifier = Modifier.background(ai.antigem.theme.AppColors.editorPanel)
+                        containerColor = AppColors.editorPanel,
+                        border = dropdownOutline(AppColors.editorText)
                     ) {
                         sessions.forEach { sess ->
                             val isSelected = sess.id == activeSession.id
@@ -1091,7 +1112,7 @@ fun LocalTerminalContent(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = sessTitle,
+                                            text = sess.tabLabel(sessTitle),
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isSelected) ClaudeTerracotta else Color.White,
                                             fontSize = 13.sp,
@@ -1132,11 +1153,8 @@ fun LocalTerminalContent(
                                         LocalTerminalManager.createNewSession(context)
                                         isTabsMenuExpanded = false
                                     },
-                                    onLongClick = {
-                                        LocalTerminalManager.createNewSession(context, forceShell = "bash")
-                                        android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
-                                        isTabsMenuExpanded = false
-                                    }
+                                    onLongClickLabel = alternateLabel,
+                                    onLongClick = onAlternate
                                 )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
@@ -1155,8 +1173,9 @@ fun LocalTerminalContent(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Text(
-                                        text = L.components.localTerminal.longPressToForceBashShell,
+                                    if (alternate != null) Text(
+                                        text = if (alternate == AlternateSession.LOCAL_TERMUX) L.components.localTerminal.longPressLocalTermux
+                                            else L.components.localTerminal.longPressToForceBashShell,
                                         color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.53f),
                                         fontSize = 10.sp
                                     )
@@ -1203,10 +1222,9 @@ fun LocalTerminalContent(
                 canCreateSession = !isSyncingTmux,
                 onSelectSession = { LocalTerminalManager.selectSession(it.id) },
                 onNewSession = { LocalTerminalManager.createNewSession(context) },
-                onNewBashSession = {
-                    LocalTerminalManager.createNewSession(context, forceShell = "bash")
-                    android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
-                },
+                alternateLabel = alternateLabel,
+                onAlternate = onAlternate,
+                showTermuxHint = alternate == AlternateSession.LOCAL_TERMUX,
                 onToggleKeyboard = toggleKeyboard,
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
@@ -1253,7 +1271,7 @@ fun LocalTerminalContent(
                 },
                 text = {
                     Text(
-                        text = L.components.localTerminal.areYouSureYouWantTo(sessTitle),
+                        text = L.components.localTerminal.areYouSureYouWantTo(targetSession.tabLabel(sessTitle)),
                         fontSize = 13.sp,
                         color = ai.antigem.theme.AppColors.editorText,
                         lineHeight = 18.sp

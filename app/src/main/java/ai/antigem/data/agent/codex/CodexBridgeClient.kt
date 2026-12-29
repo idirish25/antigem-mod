@@ -1,11 +1,13 @@
 package ai.antigem.data.agent.codex
 
+import ai.antigem.data.memory.readPluginResponse
 import ai.antigem.data.memory.readChatPage
 import ai.antigem.data.agent.opencode.bool
 import ai.antigem.data.agent.opencode.long
 import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.obj
 import ai.antigem.data.agent.opencode.str
+import ai.antigem.domain.model.RequestUsage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.trySendBlocking
@@ -38,6 +40,54 @@ class CodexUnavailableException(message: String, val disabled: Boolean = false, 
 
 /** An error Codex answered (a JSON-RPC error), or the bridge could not reach Codex at all ([unavailable]). */
 class CodexRpcException(message: String, val code: Int? = null, val unavailable: Boolean = false) : Exception(message)
+
+@Serializable
+internal data class CodexPluginResponse(
+    val success: Boolean = false,
+    val error: String? = null,
+    val code: Int? = null,
+    val codex_unavailable: Boolean = false,
+    val result: Catalog? = null
+) {
+    @Serializable
+    data class Catalog(
+        val marketplaces: List<Market>? = null,
+        val marketplaceLoadErrors: List<LoadError>? = null,
+        val nextOffset: Int = 0,
+        val nextCursor: String = ""
+    )
+
+    @Serializable
+    data class LoadError(val message: String? = null)
+
+    @Serializable
+    data class Market(
+        val name: String? = null,
+        val path: String? = null,
+        val `interface`: Display? = null,
+        val plugins: List<Plugin>? = null,
+        val count: Int = 0
+    )
+
+    @Serializable
+    data class Plugin(
+        val id: String? = null,
+        val name: String? = null,
+        val localVersion: String? = null,
+        val version: String? = null,
+        val installed: Boolean? = null,
+        val enabled: Boolean? = null,
+        val `interface`: Display? = null
+    )
+
+    @Serializable
+    data class Display(
+        val displayName: String? = null,
+        val shortDescription: String? = null,
+        val longDescription: String? = null,
+        val category: String? = null
+    )
+}
 
 @Serializable
 data class CodexStatus(
@@ -74,8 +124,22 @@ data class CodexTurnMeta(
     val model: String?,
     val effort: String?,
     val usage: ai.antigem.domain.model.TokenUsage?,
-    val durationMs: Long?
+    val durationMs: Long?,
+    val lastRequest: RequestUsage? = null
 )
+
+/** Live reports use camelCase, rollout records snake_case. Cached input is part of input. */
+internal fun codexRequestUsage(last: JsonObject, window: Long?, timestamp: Long?, model: String?): RequestUsage? {
+    fun tokens(live: String, stored: String) = last.long(live) ?: last.long(stored) ?: 0L
+    val used = tokens("totalTokens", "total_tokens").takeIf { it > 0 } ?: return null
+    val read = tokens("cachedInputTokens", "cached_input_tokens")
+    return RequestUsage(
+        used = used, window = window ?: 0, atMs = timestamp?.takeIf { it > 0 }, model = model,
+        input = (tokens("inputTokens", "input_tokens") - read).coerceAtLeast(0),
+        output = tokens("outputTokens", "output_tokens"), cacheRead = read,
+        cacheWrite = tokens("cacheWriteInputTokens", "cache_write_input_tokens")
+    )
+}
 
 /** One frame of the bridge's Codex event stream (see the bridge's pkg/codex). */
 sealed class CodexSocketEvent {
@@ -106,6 +170,18 @@ class CodexBridgeClient(
 ) {
     private val jsonType = "application/json".toMediaType()
 
+    /** An open settings editor must never follow a host switch to another bridge. */
+    internal fun forCurrentBridge(): CodexBridgeClient {
+        val original = transport
+        val target = original.baseHttpUrl()
+        return CodexBridgeClient(object : CodexBridgeTransport by original {
+            override fun baseHttpUrl(): String {
+                check(original.baseHttpUrl() == target) { ai.antigem.i18n.L.settings.mcpDeviceId.serverChanged }
+                return target
+            }
+        }, ioDispatcher)
+    }
+
     private fun url(path: String) = transport.baseHttpUrl().trimEnd('/') + "/api/codex" + path
 
     /** A cold app-server start can take a while on a phone (the bridge waits up to 45 s). */
@@ -134,12 +210,55 @@ class CodexBridgeClient(
 
     // ---- Codex protocol (relayed)
 
+    /** Only the bridge knows how to stream unpaged CLI replies. Never fall back
+     * to an unbounded plugin/list RPC when connected to an old bridge. */
+    internal suspend fun plugins(
+        view: String = "installed", query: String = "", market: String? = null,
+        offset: Int = 0, cursor: String = "", remote: Boolean = false, refresh: Boolean = false
+    ): Result<CodexPluginResponse.Catalog> {
+        val request = post("/plugins/page", buildJsonObject {
+            put("view", view)
+            put("query", query)
+            market?.let { put("market", it) }
+            put("offset", offset)
+            put("cursor", cursor)
+            put("remote", remote)
+            put("refresh", refresh)
+        })
+        return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                    continuation.resumeWith(Result.success(Result.failure(e)))
+                }
+
+                override fun onResponse(call: okhttp3.Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            if (it.code == 404) error(ai.antigem.i18n.L.codex.plugins.updateBridge)
+                            if (!it.isSuccessful) checkHttpError(it.code, it.peekBody(4096).string())
+                            val reply = checkNotNull(it.body).readPluginResponse<CodexPluginResponse>(CodexJson)
+                            if (!reply.success) throw CodexRpcException(
+                                reply.error?.take(400) ?: "Codex did not answer", reply.code, reply.codex_unavailable
+                            )
+                            reply.result ?: CodexPluginResponse.Catalog()
+                        }
+                    }
+                    continuation.resumeWith(Result.success(result))
+                }
+            })
+        }
+    }
+
     /** Calls one app-server method; its result (JsonNull when it has none). */
     suspend fun rpc(method: String, params: JsonElement? = null, timeoutMs: Long? = null): Result<JsonElement> =
         rpcSized(method, params, timeoutMs).map { it.first }
 
     /** [rpc] with a response size. For bounded history pages the size is in decompressed bytes. */
     suspend fun rpcSized(method: String, params: JsonElement? = null, timeoutMs: Long? = null, preview: Boolean = false, bounded: Boolean = false): Result<Pair<JsonElement, Int>> = runCatching {
+        // A draft can be visible to history readers before thread/start returns. It is never an RPC target.
+        require((params as? JsonObject).str("threadId")?.startsWith("codex-new-") != true) { "Codex thread has not started" }
         val body = buildJsonObject {
             put("method", method)
             put("params", params ?: JsonObject(emptyMap()))
@@ -150,11 +269,14 @@ class CodexBridgeClient(
         val request = post(if (preview) "/rpc?preview=1" else "/rpc", body)
         var perfFetched = 0L
         var size = 0
-        val o = if (bounded) withContext(ioDispatcher) {
+        val plugin = method.startsWith("plugin/") || method.startsWith("marketplace/")
+        val o = if (bounded || plugin) withContext(ioDispatcher) {
             client.newCall(request).execute().use { response ->
                 if (transport.perfEnabled) perfFetched = System.nanoTime()
                 if (!response.isSuccessful) checkHttpError(response.code, response.peekBody(4096).string())
-                checkNotNull(response.body).readChatPage<JsonObject>(CodexJson) { size = it.toInt() }
+                val responseBody = checkNotNull(response.body)
+                if (plugin) responseBody.readPluginResponse<JsonObject>(CodexJson) { size = it.toInt() }
+                else responseBody.readChatPage<JsonObject>(CodexJson) { size = it.toInt() }
             }
         } else {
             val text = execute(request)
@@ -259,7 +381,10 @@ class CodexBridgeClient(
                             model = model
                         )
                     },
-                    durationMs = t.long("duration_ms")
+                    durationMs = t.long("duration_ms"),
+                    lastRequest = t.o("last_request")?.let {
+                        codexRequestUsage(it, it.long("model_context_window"), it.long("timestamp_ms"), model)
+                    }
                 )
             }.orEmpty()
     }

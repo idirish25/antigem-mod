@@ -2,6 +2,7 @@
 
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -11,8 +12,11 @@ import ai.antigem.ui.settings.search.searchDependency
 
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.bouncyVerticalScroll
-import ai.antigem.ui.components.mergedIntoRow
-import ai.antigem.ui.components.toggleRowSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -58,18 +62,10 @@ internal val Amber: androidx.compose.ui.graphics.Color get() = ai.antigem.theme.
 
 @Composable
 fun AdbConnectScreen(cardBg: Color, cardBorder: BorderStroke) {
-    val context = LocalContext.current
-    var initialized by remember { mutableStateOf(false) }
-    if (setupForeground()) LaunchedEffect(context) {
-        AdbConnectManager.init(context)
-        DeviceAccess.init(context)
-        AdbConnectManager.reconcileAccess()
-        initialized = true
-    }
+    // Both managers are initialized by AntiGemApplication. A refresh must not hide the mode picker.
     val mode by DeviceAccess.mode.collectAsState()
-    if (!initialized) {
-        SettingsStatus(SettingsState.Busy, L.common.loading)
-        return
+    if (setupForeground(waitForTransition = false)) LaunchedEffect(mode) {
+        AdbConnectManager.reconcileAccess()
     }
     val target = LocalSettingsSearchNav.current?.target?.row
     val required = when (target) {
@@ -141,8 +137,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
 
     // System settings can change while the user is away in Developer options; keep them live
     var checks by remember { mutableStateOf<Triple<Boolean, Boolean, Boolean>?>(null) }
-    if (setupForeground()) LaunchedEffect(context) {
-        AdbConnectManager.reconcileAccess()
+    if (setupForeground(waitForTransition = false)) LaunchedEffect(context) {
         while (true) {
             checks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 Triple(AdbConnectManager.isDeveloperOptionsOn(context),
@@ -157,10 +152,9 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
         }
     }
 
-    val (devOptionsOn, wirelessOn, notificationsOn) = checks ?: run {
-        SettingsStatus(SettingsState.Busy, L.common.loading)
-        return
-    }
+    val devOptionsOn = checks?.first == true
+    val wirelessOn = checks?.second == true
+    val notificationsOn = checks?.third
     val installed = state.adbInstalled == true
     val connected = state.connectedDevice
 
@@ -254,6 +248,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                         Hint(L.settings.adbConnect.wirelessDebuggingNeedsAndroid11Or)
                         return@StepCard
                     }
+                    if (checks == null) return@StepCard
                     CheckRow(L.settings.adbConnect.developerOptions, devOptionsOn)
                     CheckRow(L.settings.adbConnect.wirelessDebugging, wirelessOn)
                     Hint(
@@ -274,7 +269,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                 StepCard(3, L.settings.adbConnect.pairThisDevice, if (state.pairedOnce) L.settings.adbConnect.paired else L.settings.adbConnect.once, cardBg, cardBorder, badgeColor = if (state.pairedOnce) QuotaGreen else Amber) {
                     if (state.pairedOnce) Hint(L.settings.setup.pairedHint)
                     PairingSteps()
-                    if (!notificationsOn) {
+                    if (notificationsOn == false) {
                         Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(L.settings.adbConnect.notificationsAreOffForAntigemThe, fontSize = 12.sp)
@@ -295,7 +290,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                             Button(onClick = { AdbConnectManager.openWirelessDebuggingSettings(context) }) { Text(L.settings.adbConnect.openWirelessDebugging) }
                         } else {
                             Button(
-                                enabled = installed && wirelessReady && notificationsOn,
+                                enabled = installed && wirelessReady && notificationsOn == true,
                                 onClick = {
                                     if (AdbConnectManager.startPairing(context)) {
                                         AdbConnectManager.openWirelessDebuggingSettings(context)
@@ -314,7 +309,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                 StepCard(4, L.common.connect, if (connected != null) L.settings.adbConnect.connected else null, cardBg, cardBorder) {
                     var host by rememberSaveable(state.host) { mutableStateOf(state.host) }
                     var port by rememberSaveable { mutableStateOf("") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SetupFieldPair {
                         OutlinedTextField(
                             value = host, onValueChange = { host = it.trim() }, label = { Text(L.settings.adbConnect.ip) }, singleLine = true,
                             modifier = Modifier.weight(1.4f)
@@ -337,9 +332,12 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                         } else if (connected != null) {
                             OutlinedButton(onClick = AdbConnectManager::disconnectAll) { Text(L.common.disconnect) }
                         }
-                        if (state.busy != null) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text(state.busy!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
+                    }
+                    state.busy?.let { message ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(18.dp).clearAndSetSemantics {}, strokeWidth = 2.dp)
+                            Text(message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                                fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -397,10 +395,12 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                     Text(L.settings.adbConnect.devices, modifier = Modifier.searchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.devices), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     state.devices.forEach { device ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(device.serial, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                            Pill(device.state, if (device.state == "device") QuotaGreen else Amber)
+                            SettingsActions(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
+                                Text(device.serial, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
+                                Pill(device.state, if (device.state == "device") QuotaGreen else Amber)
+                            }
                             IconButton(onClick = { AdbConnectManager.disconnect(device.serial) }) {
-                                Icon(Icons.Outlined.LinkOff, L.common.disconnect, Modifier.size(18.dp))
+                                Icon(Icons.Outlined.LinkOff, L.settings.shell.address(L.common.disconnect, device.serial), Modifier.size(18.dp))
                             }
                         }
                     }
@@ -585,8 +585,8 @@ private fun HeaderCard(
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
             }
-            if (refreshing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-            else if (onRefresh != null) IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+            if (onRefresh != null) RefreshIconButton(refreshing, onClick = onRefresh)
+            else if (refreshing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
         }
     }
 }
@@ -612,8 +612,7 @@ private fun StatusCard(state: AdbConnectManager.State, cardBg: Color, cardBorder
                 Text(subtitle, fontSize = 12.sp, fontFamily = if (connected != null) FontFamily.Monospace else null,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
             }
-            if (state.refreshing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = { AdbConnectManager.refresh() }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+            RefreshIconButton(state.refreshing) { AdbConnectManager.refresh() }
         }
     }
 }
@@ -632,7 +631,7 @@ internal fun StepCard(
 ) {
     SettingsCardRow {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(Modifier.semantics(mergeDescendants = true) { heading() }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(L.settings.shell.step(number, title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                 badge?.let { Text(it, fontSize = 14.sp, color = badgeColor) }
             }
@@ -669,10 +668,10 @@ private fun PairingStatus(pairing: Pairing, host: String) {
     Surface(shape = RoundedCornerShape(10.dp), color = color.copy(alpha = 0.1f)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pairing is Pairing.Searching || pairing is Pairing.InProgress) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = color)
+                CircularProgressIndicator(Modifier.size(16.dp).clearAndSetSemantics {}, strokeWidth = 2.dp, color = color)
                 Spacer(Modifier.width(10.dp))
             }
-            Text(text, fontSize = 12.5.sp, color = color)
+            Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 12.5.sp, lineHeight = 17.sp, color = color)
         }
     }
 }
@@ -701,7 +700,7 @@ private fun ManualPairing(enabled: Boolean) {
         Text(if (open) L.settings.adbConnect.hideManualPairing else L.settings.adbConnect.pairManuallyInstead, fontSize = 12.5.sp)
     }
     Hint(L.settings.adbConnect.useThisOnASplitScreen)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SetupFieldPair {
         OutlinedTextField(
             value = port, onValueChange = { port = it.filter(Char::isDigit).take(5) }, label = { Text(L.settings.setup.pairingPort) }, singleLine = true,
             modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -719,13 +718,13 @@ private fun ManualPairing(enabled: Boolean) {
 
 @Composable
 internal fun CheckRow(label: String, on: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (on) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null,
             tint = if (on) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(label, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
         Text(if (on) L.common.on else L.common.off, fontSize = 12.sp, color = if (on) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
     }
 }

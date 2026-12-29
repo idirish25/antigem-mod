@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.components.*
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,8 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,8 +66,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.label
-import ai.antigem.ui.components.mergedIntoRow
-import ai.antigem.ui.components.toggleRowSemantics
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
@@ -182,7 +184,8 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
     )) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(L.claude.settings.claudeCodeCli, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = { deps.account.refreshStatus() }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+            val checking by deps.account.isCheckingStatus.collectAsState()
+            RefreshIconButton(checking, onClick = deps.account::refreshStatus)
         }
         when (state) {
             ClaudeStatus.CHECKING -> Text(L.common.checking, fontSize = 12.5.sp)
@@ -197,15 +200,19 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsActions {
             val running = job?.running == true
             if (state == ClaudeStatus.NOT_INSTALLED) {
                 Button(onClick = { deps.config.startCliJob("install") }, enabled = !running,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text(L.claude.settings.installClaudeCode) }
             } else if (status?.installed == true) {
-                OutlinedButton(onClick = { deps.config.startCliJob("update") }, enabled = !running) { Text(L.common.checkForUpdates) }
+                ai.antigem.ui.settings.CliUpdateCheck(
+                    ai.antigem.domain.model.AgentKind.CLAUDE, running,
+                    Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.common.checkForUpdates, page = "ACCOUNT"),
+                    Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.common.update, page = "ACCOUNT")
+                )
             }
-            if (running) CircularProgressIndicator(Modifier.size(20.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp)
+            if (running) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         job?.let { j -> ai.antigem.ui.settings.agents.AgentJob(j.kind, j.running, j.exit_code, j.log) }
     }
@@ -218,15 +225,18 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
         Spacer(Modifier.height(6.dp))
         val auth = status?.auth
         if (auth?.loggedIn == true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(ClaudeAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                    Text((auth.email?.firstOrNull()?.uppercaseChar() ?: '✻').toString(), color = ClaudeAccent, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(auth.email ?: L.common.signedIn, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                    Hint(listOfNotNull(auth.subscriptionType?.let { L.claude.settings.planValue(it.replaceFirstChar { c -> c.uppercase() }) },
-                        auth.authMethod?.let { L.settings.agents.via(it) }).joinToString(" · "))
+            SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clearAndSetSemantics {}.clip(CircleShape)
+                        .background(ClaudeAccent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Text((auth.email?.firstOrNull()?.uppercaseChar() ?: '✻').toString(), color = ClaudeAccent, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Text(auth.email ?: L.common.signedIn, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                        Hint(listOfNotNull(auth.subscriptionType?.let { L.claude.settings.planValue(it.replaceFirstChar { c -> c.uppercase() }) },
+                            auth.authMethod?.let { L.settings.agents.via(it) }).joinToString(" · "))
+                    }
                 }
                 var confirmSignOut by remember { mutableStateOf(false) }
                 OutlinedButton(onClick = { confirmSignOut = true }, enabled = !busy) { Text(L.common.signOut, color = QuotaRed) }
@@ -268,8 +278,7 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
                         }
                     )
                 }
-                if (usageRefreshing) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp, color = ClaudeAccent)
-                else IconButton(onClick = { deps.account.refreshUsage(force = true) }) { Icon(Icons.Outlined.Refresh, L.claude.settings.refreshUsage) }
+                RefreshIconButton(usageRefreshing, label = L.claude.settings.refreshUsage) { deps.account.refreshUsage(force = true) }
             }
             usageError?.let { Text(L.claude.settings.couldNotUpdateValue(it), fontSize = 12.sp, color = QuotaRed) }
             val u = usage ?: return@ClaudeCard
@@ -369,32 +378,28 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.searchableSetting(
-            SettingsSection.CLAUDE_PAGE, L.common.thinking, hint = L.claude.settings.reasonBeforeAnswering, keywords = "extended reasoning", page = "DEFAULTS"
-        ).toggleRowSemantics(thinking, { deps.config.setValue("alwaysThinkingEnabled", JsonPrimitive(it)) })) {
-            Column(Modifier.weight(1f)) {
-                SectionTitle(L.common.thinking)
-                Hint(L.claude.settings.reasonBeforeAnswering)
-            }
-            Switch(checked = thinking, onCheckedChange = { deps.config.setValue("alwaysThinkingEnabled", JsonPrimitive(it)) },
-                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
-        }
+        SettingsSwitch(L.common.thinking, thinking, { deps.config.setValue("alwaysThinkingEnabled", JsonPrimitive(it)) },
+            hint = L.claude.settings.reasonBeforeAnswering, compact = true, horizontalPadding = 0.dp,
+            modifier = Modifier.searchableSetting(
+                SettingsSection.CLAUDE_PAGE, L.common.thinking, hint = L.claude.settings.reasonBeforeAnswering, keywords = "extended reasoning", page = "DEFAULTS"
+            ))
     }
 
     ai.antigem.ui.settings.components.SettingsGroupLabel(L.settings.agents.newChats)
     ClaudeCard(Modifier.searchableSetting(
         SettingsSection.CLAUDE_PAGE, L.claude.settings.defaultPermissionMode, keywords = "auto accept edits plan approval", page = "DEFAULTS"
-    )) {
+    ).selectableGroup()) {
         SectionTitle(L.claude.settings.defaultPermissionMode)
         Spacer(Modifier.height(6.dp))
         ClaudeChatBackend.PERMISSION_MODES.forEach { (value, label) ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).selectable(selected = value == mode, role = Role.RadioButton) { deps.config.setDefaultMode(value) }
-                    .padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).settingsFocusRing()
+                    .selectable(selected = value == mode, role = Role.RadioButton) { deps.config.setDefaultMode(value) }
+                    .heightIn(min = 48.dp).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.RadioButton(selected = value == mode, onClick = { deps.config.setDefaultMode(value) }, modifier = Modifier.mergedIntoRow())
-                Column {
+                androidx.compose.material3.RadioButton(selected = value == mode, onClick = null, modifier = Modifier.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                     Hint(permissionModeDescription(value))
                 }
@@ -429,9 +434,9 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
         Spacer(Modifier.height(6.dp))
         var lang by androidx.compose.runtime.saveable.rememberSaveable(voiceLang) { mutableStateOf(voiceLang) }
         ai.antigem.ui.settings.agents.AgentEditGuard(lang != voiceLang) { lang = voiceLang }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(lang, { lang = it.trim() }, singleLine = true, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
+        SettingsActions(Modifier.fillMaxWidth()) {
+            OutlinedTextField(lang, { lang = it.trim() }, singleLine = true,
+                modifier = Modifier.widthIn(max = 180.dp).semantics { contentDescription = L.claude.settings.dictationLanguage })
             Button(onClick = { deps.prefs.setVoiceLanguage(lang.ifBlank { "en" }) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text(L.common.save) }
         }
     }
@@ -469,31 +474,17 @@ private fun PermissionsPage(deps: ClaudeSettingsDeps) {
     val sandbox by deps.config.sandbox.collectAsState()
     if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { deps.config.loadSandbox() }
     ClaudeCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        SettingsSwitch(L.claude.settings.sandboxCommands, sandbox?.enabled == true,
+            { deps.config.setSandboxEnabled(it) }, enabled = sandbox?.available == true, compact = true,
+            horizontalPadding = 0.dp, hint = when {
+                sandbox == null -> L.claude.settings.checkingWhetherTheSandboxCanRun
+                sandbox?.available == true -> L.claude.settings.runClaudesShellCommandsInAn
+                else -> L.claude.settings.notAvailableHereValueAutoMode(sandbox?.reason ?: L.claude.settings.unknownReason)
+            },
             modifier = Modifier.searchableSetting(
                 SettingsSection.CLAUDE_PAGE, L.claude.settings.sandboxCommands, hint = L.claude.settings.runClaudesShellCommandsInAn,
                 keywords = "isolation safe shell bash", page = "PERMISSIONS"
-            ).toggleRowSemantics(sandbox?.enabled == true, { deps.config.setSandboxEnabled(it) }, enabled = sandbox?.available == true)
-        ) {
-            Column(Modifier.weight(1f)) {
-                SectionTitle(L.claude.settings.sandboxCommands)
-                Hint(
-                    when {
-                        sandbox == null -> L.claude.settings.checkingWhetherTheSandboxCanRun
-                        sandbox?.available == true -> L.claude.settings.runClaudesShellCommandsInAn
-                        else -> L.claude.settings.notAvailableHereValueAutoMode(sandbox?.reason ?: L.claude.settings.unknownReason)
-                    }
-                )
-            }
-            Switch(
-                checked = sandbox?.enabled == true,
-                enabled = sandbox?.available == true,
-                onCheckedChange = { deps.config.setSandboxEnabled(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier.mergedIntoRow()
-            )
-        }
+            ))
     }
 
     Hint(L.claude.settings.rulesUseTheCliSyntaxBash)

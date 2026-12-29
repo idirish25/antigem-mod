@@ -100,17 +100,20 @@ internal object SettingsSearchData {
             val f = lines.getOrNull(i)?.split('\t') ?: continue
             // The index scans source, including the two beta switches hidden on the Alpha channel.
             if (BuildConfig.IS_ALPHA && (f[0] == "UPDATES/settings.updateSettings.getBetaUpdates2" ||
-                    f[0] == "DEVELOPER/settings.developer.alwaysBeta")) continue
+                    f[0] == "UPDATES/settings.updateSettings.alwaysBeta")) continue
             val section = GeneratedSettingsIndex.section(i)
-            if (f[0] == "TERMINAL/settings.terminal.updateLinux" && !localTermux) continue
+            if (!localTermux && (f[0] == "TERMINAL/settings.terminal.updateLinux" ||
+                    f[0] == "TERMINAL/mirrors.change")) continue
             if (!available(section) || (chroot && section.termuxOnly) ||
                 (pcActive && section == SettingsSection.SERVERS)) continue
             val page = f.getOrNull(1)?.takeIf { it.isNotEmpty() }
+            val jarvis = f.getOrNull(3)?.takeIf { it.isNotEmpty() }
             out += SettingsIndexEntry(
                 id = f[0], section = section, page = page,
                 title = GeneratedSettingsIndex.title(i), hint = GeneratedSettingsIndex.hint(i),
-                keywords = f.getOrNull(2).orEmpty(), jarvis = f.getOrNull(3)?.takeIf { it.isNotEmpty() },
-                kind = Kind.SETTING, path = path(section, page, chroot = chroot), generatedRow = i
+                keywords = f.getOrNull(2).orEmpty(), jarvis = jarvis,
+                kind = Kind.SETTING, path = path(section, page, chroot = chroot), generatedRow = i,
+                quickSwitch = jarvis != null && ai.antigem.data.jarvis.JarvisMcp.searchIsSwitch(jarvis)
             )
         }
         out += dynamic.filter { available(it.section) }

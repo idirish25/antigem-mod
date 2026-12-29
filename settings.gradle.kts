@@ -33,6 +33,7 @@ plugins {
 rootProject.name = "Gemini"
 include(":app")
 include(":wire-proto")
+include(":analytics-core")
 include(":i18n-core", ":chat-models", ":chat-engine", ":pet-engine")
 // Keep the upstream Termux source and AntiGem's Gradle/NDK configuration in separate directories.
 include(":termux-terminal-emulator")
