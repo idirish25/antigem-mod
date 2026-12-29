@@ -48,9 +48,9 @@
     "version_code": 180,
     "version_name": "3.0.0-beta.9",
     "changelog": [
-      "Rebuilt on AntiGem 3.0.0-beta.9 as AI Gem (package ai.antimod), installed beside the official AntiGem with separate data",
+      "Rebuilt on AntiGem 3.0.0-beta.9 as AntiGem Pro (package ai.antimod), installed beside the official AntiGem with separate data",
       "The Thinking switch always works: turning it off adds a no-thinking level for models that list none",
-      "Works on 32-bit Android phones with a 64-bit kernel (including the Redmi 9A), and updates come from this fork's GitHub releases",
+      "Updates come from this fork's GitHub releases",
       "Long-press your floating pet over another app and tap Talk to start Jarvis. For a shortcut, set Double-tap to “Talk to Jarvis” in Settings → Appearance → Pets → Outside the app",
       "Scroll wide chat tables sideways in Grid. For tables with three or more columns that don’t fit the screen, switch to Cards to expand one row or all rows at once",
       "Zoomed images look sharper in chat and Mini Apps. Tap a full-screen chat image to hide or show the controls, or tap Reset Zoom to fit it to the screen",

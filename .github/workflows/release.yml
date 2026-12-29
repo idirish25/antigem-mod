@@ -15,7 +15,7 @@ env:
   ALPHA_APP_ID: ai.antialp
   ALPHA_APP_NAME: Alpha
   MOD_APP_ID: ai.antimod
-  MOD_APP_NAME: AI Gem
+  MOD_APP_NAME: AntiGem Pro
 
 jobs:
   build-and-release:
