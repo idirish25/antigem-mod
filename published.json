@@ -60,9 +60,10 @@
     }
   },
   "beta": {
-    "version_code": 180,
-    "version_name": "3.0.0-beta.9",
+    "version_code": 181,
+    "version_name": "3.0.0-beta.10",
     "changelog": [
+      "X11 Desktop works in AntiGem Pro: Termux:X11 and its companion package are now built for AntiGem Pro's own package (ai.antimod.x11, signed with the same key) and published with each release. The app downloads and installs the right build, so it no longer reports Termux:X11 as not installed",
       "Rebuilt on AntiGem 3.0.0-beta.9 as AntiGem Pro (package ai.antimod), installed beside the official AntiGem with separate data",
       "The Thinking switch always works: turning it off adds a no-thinking level for models that list none",
       "Updates come from this fork's GitHub releases",
@@ -78,19 +79,19 @@
       "Fixed the Connect to PC switch ignoring taps. You can now tap anywhere on the row to turn it on or off",
       "REA now detects older JADX installations and checks that each component is installed before reporting success"
     ],
-    "published_at": "2026-12-29T08:23:02Z",
+    "published_at": "2026-12-30T07:27:55Z",
     "assets": {
-      "AntiGem-v3.0.0-beta.9.apk": {
-        "size": 26564563,
-        "sha256": "a41c01afe3e04792785c73154a405317cd30527098a79d6ce92250d488686928"
+      "AntiGem-v3.0.0-beta.10.apk": {
+        "size": 26561487,
+        "sha256": "a97f8a6dd50d4db776ad21bfa4dbb06bdb9170a154f09ecd7cc51c393eb16a06"
       },
-      "AntiGem-v3.0.0-beta.9-chroot.apk": {
-        "size": 32779167,
-        "sha256": "062213b0c2affd58c64e0f3d5e39ecd6715eb519ef98c8da92224e563e9fdc92"
+      "AntiGem-v3.0.0-beta.10-chroot.apk": {
+        "size": 32777103,
+        "sha256": "7a6201a6ff24257631cec4d03897aa78348211810cd91e3606cbc0a8bc417348"
       },
-      "AntiGem-v3.0.0-beta.9-x86_64.apk": {
-        "size": 34781891,
-        "sha256": "c4d02a47945aa065e423f5a53aae49c446d85b1d4dcf8413c44743a60521d442"
+      "AntiGem-v3.0.0-beta.10-x86_64.apk": {
+        "size": 34780547,
+        "sha256": "562b81cd56e126734d0a18e7ca4800bce115bdf6be228f35a69112a8e981ece0"
       }
     }
   },

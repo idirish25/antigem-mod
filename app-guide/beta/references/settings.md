@@ -1,4 +1,4 @@
-# AntiGem 3.0.0-beta.9 (beta, build 180) · Settings
+# AntiGem 3.0.0-beta.10 (beta, build 181) · Settings
 English labels follow Settings search. Some controls depend on the device, provider, enabled agents or connection.
 Choose a language or pet before opening its editor. With Ubuntu chroot active, X11 Desktop is directly under Linux integrations.
 
