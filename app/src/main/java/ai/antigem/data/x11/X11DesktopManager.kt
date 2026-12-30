@@ -60,10 +60,17 @@ object X11DesktopManager {
     const val COMPANION_ANTIGEM = "antigem-termux-x11"
     const val COMPANION_OFFICIAL = "termux-x11-nightly"
 
-    private const val FORK_REPO = "antigem/termux-x11"
-    const val FORK_RELEASES_PAGE = "https://github.com/$FORK_REPO/releases/latest"
-    private const val FORK_APK_URL = "https://github.com/$FORK_REPO/releases/latest/download/antigem-termux-x11-sharedUid.apk"
-    private const val FORK_RELEASE_API = "https://api.github.com/repos/$FORK_REPO/releases/latest"
+    /**
+     * Where AntiGem's Termux:X11 build and companion come from. The official app (ai.antigem) uses the fork
+     * antigem/termux-x11. A side-by-side build such as AntiGem Pro (ai.antimod) is signed with its own key, so it
+     * needs its own companion signed with that key and sharing its package: the release of this fork's repo carries
+     * both the app and the companion (built with antigemAppId=ai.antimod).
+     */
+    private val FORK_REPO = if (BuildConfig.APPLICATION_ID == "ai.antigem") "antigem/termux-x11"
+    else "idirish25/antigem-mod"
+    val FORK_RELEASES_PAGE = "https://github.com/$FORK_REPO/releases/latest"
+    private val FORK_APK_URL = "https://github.com/$FORK_REPO/releases/latest/download/antigem-termux-x11-sharedUid.apk"
+    private val FORK_RELEASE_API = "https://api.github.com/repos/$FORK_REPO/releases/latest"
 
     private const val DISPLAY = ":0"
 
