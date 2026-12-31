@@ -7,6 +7,25 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 3.0.0-beta.11 (beta) · 2026-12-31
+
+1. Fixed X11 Desktop in AntiGem Pro: Termux:X11 and its companion package now download from this app version's release, not GitHub's “latest” release (which skipped beta releases and had no X11 files). Termux:X11 now installs and the Linux desktop starts
+2. X11 Desktop works in AntiGem Pro: Termux:X11 and its companion package are now built for AntiGem Pro's own package (ai.antimod.x11, signed with the same key) and published with each release. The app downloads and installs the right build, so it no longer reports Termux:X11 as not installed
+3. Rebuilt on AntiGem 3.0.0-beta.9 as AntiGem Pro (package ai.antimod), installed beside the official AntiGem with separate data
+4. The Thinking switch always works: turning it off adds a no-thinking level for models that list none
+5. Updates come from this fork's GitHub releases
+6. Long-press your floating pet over another app and tap Talk to start Jarvis. For a shortcut, set Double-tap to “Talk to Jarvis” in Settings → Appearance → Pets → Outside the app
+7. Scroll wide chat tables sideways in Grid. For tables with three or more columns that don’t fit the screen, switch to Cards to expand one row or all rows at once
+8. Zoomed images look sharper in chat and Mini Apps. Tap a full-screen chat image to hide or show the controls, or tap Reset Zoom to fit it to the screen
+9. Set a separate startup timeout for each Codex MCP server. After saving, check the connection, view error details or retry a failed reload without re-entering your settings
+10. Jarvis no longer marks Antigravity cloud tasks as finished too early. It keeps watching after a “no progress” alert so it can report the result when it arrives
+11. Improved Antigravity cloud chat recovery after a connection drops. Fixed out-of-order messages and missing approval alerts
+12. Jarvis quick settings now let you choose how long to wait for a follow-up, from 2 to 30 seconds. Starting Jarvis from the pet won’t interrupt an active voice call
+13. Try the bottom bar in Settings without switching away from floating pills. Preview math and diagram formats without changing which ones are enabled
+14. Improved Settings layouts in narrow windows and with large text. You can now use TalkBack actions or arrow keys to position a Jarvis picture or shortcut icon while cropping
+15. Fixed the Connect to PC switch ignoring taps. You can now tap anywhere on the row to turn it on or off
+16. REA now detects older JADX installations and checks that each component is installed before reporting success
+
 ## 3.0.0-beta.10 (beta) · 2026-12-30
 
 1. X11 Desktop works in AntiGem Pro: Termux:X11 and its companion package are now built for AntiGem Pro's own package (ai.antimod.x11, signed with the same key) and published with each release. The app downloads and installs the right build, so it no longer reports Termux:X11 as not installed
@@ -68,11 +87,11 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 2. Fixed a database version mismatch that could prevent Teams from opening after an update. Your existing chats and team data are preserved
 3. Network Interceptor now checks its engine at startup and automatically repairs it if a terminal package update replaced it
 
-## 3.0.0-alpha.2 (alpha) · 2026-12-30
+## 3.0.0-alpha.2 (alpha) · 2026-12-31
 
 1. Added more options to Settings. The update is still in progress.
 
-## 2.0.9 · 2026-12-30
+## 2.0.9 · 2026-12-31
 
 1. This is the final update for AntiGem v2: development is now shifting to AntiGem v3 (alpha testing starting soon), and the next update will go straight to v3
 2. Queue follow-up messages while any agent is replying. Edit, reorder or remove messages, pause the queue, or send each one manually
