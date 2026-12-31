@@ -16,7 +16,7 @@ A fork of [AntiGem](https://github.com/antigem/antigem) 3.0.0-beta.9, built from
   `/data/data/ai.antimod`. The `build-x11-companion` job in `.github/workflows/release.yml` builds them from
   `idirish25/termux-x11` (the fork's Gradle accepts `-PantigemAppId=ai.antimod`) and uploads them to the same release
   as `antigem-termux-x11-sharedUid.apk` and `antigem-termux-x11-*-all.deb`; `X11DesktopManager` downloads them from
-  this repo's releases when the app is not official AntiGem.
+  the release with the same tag as the installed app version (GitHub's `/releases/latest` skips prerelease betas).
 
 Everything else is the unmodified AntiGem 3.0.0-beta.9 source.
 
@@ -33,5 +33,5 @@ Everything else is the unmodified AntiGem 3.0.0-beta.9 source.
 
 ## Versioning
 
-`version.json` holds the version. `3.0.0-beta.10` (code 181) is the current release (named AntiGem Pro). Bump the
+`version.json` holds the version. `3.0.0-beta.11` (code 182) is the current release (named AntiGem Pro). Bump the
 beta `version_code` and `version_name` for every new release, or the updater will not see it.

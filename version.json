@@ -45,9 +45,10 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 181,
-    "version_name": "3.0.0-beta.10",
+    "version_code": 182,
+    "version_name": "3.0.0-beta.11",
     "changelog": [
+      "Fixed X11 Desktop in AntiGem Pro: Termux:X11 and its companion package now download from this app version's release, not GitHub's “latest” release (which skipped beta releases and had no X11 files). Termux:X11 now installs and the Linux desktop starts",
       "X11 Desktop works in AntiGem Pro: Termux:X11 and its companion package are now built for AntiGem Pro's own package (ai.antimod.x11, signed with the same key) and published with each release. The app downloads and installs the right build, so it no longer reports Termux:X11 as not installed",
       "Rebuilt on AntiGem 3.0.0-beta.9 as AntiGem Pro (package ai.antimod), installed beside the official AntiGem with separate data",
       "The Thinking switch always works: turning it off adds a no-thinking level for models that list none",

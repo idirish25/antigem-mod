@@ -65,12 +65,20 @@ object X11DesktopManager {
      * antigem/termux-x11. A side-by-side build such as AntiGem Pro (ai.antimod) is signed with its own key, so it
      * needs its own companion signed with that key and sharing its package: the release of this fork's repo carries
      * both the app and the companion (built with antigemAppId=ai.antimod).
+     *
+     * AntiGem Pro's releases are prereleases, so GitHub's /releases/latest skips them (it stays on an old release
+     * without the Termux:X11 assets). Its X11 assets are attached to the release with the same tag as this app
+     * version, so look that tag up instead.
      */
-    private val FORK_REPO = if (BuildConfig.APPLICATION_ID == "ai.antigem") "antigem/termux-x11"
-    else "idirish25/antigem-mod"
-    val FORK_RELEASES_PAGE = "https://github.com/$FORK_REPO/releases/latest"
-    private val FORK_APK_URL = "https://github.com/$FORK_REPO/releases/latest/download/antigem-termux-x11-sharedUid.apk"
-    private val FORK_RELEASE_API = "https://api.github.com/repos/$FORK_REPO/releases/latest"
+    private val OFFICIAL_APP = BuildConfig.APPLICATION_ID == "ai.antigem"
+    private val FORK_REPO = if (OFFICIAL_APP) "antigem/termux-x11" else "idirish25/antigem-mod"
+    private val FORK_RELEASE_TAG = "v${BuildConfig.VERSION_NAME}"
+    val FORK_RELEASES_PAGE = if (OFFICIAL_APP) "https://github.com/$FORK_REPO/releases/latest"
+    else "https://github.com/$FORK_REPO/releases/tag/$FORK_RELEASE_TAG"
+    private val FORK_APK_URL = if (OFFICIAL_APP) "https://github.com/$FORK_REPO/releases/latest/download/antigem-termux-x11-sharedUid.apk"
+    else "https://github.com/$FORK_REPO/releases/download/$FORK_RELEASE_TAG/antigem-termux-x11-sharedUid.apk"
+    private val FORK_RELEASE_API = if (OFFICIAL_APP) "https://api.github.com/repos/$FORK_REPO/releases/latest"
+    else "https://api.github.com/repos/$FORK_REPO/releases/tags/$FORK_RELEASE_TAG"
 
     private const val DISPLAY = ":0"
 
@@ -765,7 +773,7 @@ object X11DesktopManager {
 
     private fun userAgent() = "AntiGem/${BuildConfig.VERSION_NAME}"
 
-    /** The companion .deb of the fork's latest release (its file name carries the version). */
+    /** The companion .deb from [FORK_RELEASE_API] (its file name carries the version). */
     private suspend fun latestForkDebUrl(): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(FORK_RELEASE_API)
             .header("User-Agent", userAgent())
